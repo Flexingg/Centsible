@@ -67,6 +67,7 @@ class PrefsGlanceableStore @Inject constructor(@ApplicationContext context: Cont
             .put("months", JSONArray(g.months.map { JSONObject().put("month", it.month).put("income", it.income.minor).put("spending", it.spending.minor) }))
             .put("netWorth", JSONArray(g.netWorth.map { JSONObject().put("month", it.month).put("value", it.value.minor) }))
             .put("sankey", g.sankey?.let(PrefsGlanceableStoreCodec::encodeSankey) ?: JSONObject.NULL)
+            .put("currency", g.currency ?: JSONObject.NULL)
             .put("trend", g.trend?.let { t ->
                 JSONObject()
                     .put("monthToDate", JSONArray(t.monthToDate))
@@ -121,6 +122,7 @@ class PrefsGlanceableStore @Inject constructor(@ApplicationContext context: Cont
                     (0 until a.length()).map { i -> a.getJSONObject(i).let { p -> Glanceable.NetWorthPoint(p.getString("month"), Money(p.getLong("value"))) } }
                 },
                 sankey = o.optJSONObject("sankey")?.let { runCatching { PrefsGlanceableStoreCodec.decodeSankey(it) }.getOrNull() },
+                currency = if (o.isNull("currency")) null else o.optString("currency").takeIf { it.isNotEmpty() },
             )
         }
     }

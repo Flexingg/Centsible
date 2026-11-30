@@ -37,6 +37,8 @@ data class Glanceable(
     val netWorth: List<NetWorthPoint> = emptyList(),
     /** This month's money flow, every level (the Sankey chart shows it shallower if asked); null on an older bridge. */
     val sankey: app.centsible.core.model.SankeyGraph? = null,
+    /** The budget's currency (ISO 4217, like "USD"), as its preferences say; null on a copy saved before it was kept. */
+    val currency: String? = null,
 ) {
     data class Bill(val title: String, val amount: Money, val date: String, val whenText: String)
 

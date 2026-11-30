@@ -139,6 +139,31 @@ What you ask, and the budget data the assistant reads to answer, are sent to Ant
 
 They refresh about every hour, a few seconds after you change something in the app, and when you tap ↻. With the **app lock** on, they show no amounts or counts.
 
+### In launcher widgets (Omalauncher)
+
+Launchers can show the budget in widgets of their own. In [Omalauncher](https://github.com/Flexingg/omalauncher), a widget reads it with `source fin = android.app("app.centsible.budget")`, and the launcher ships `examples/centsible.owl` as a starting point. It reads the same copy of the budget the widgets above use, on the phone: no bridge address, key or token.
+
+No launcher can read it until you allow it. The first time one asks, it shows up in **Settings → Widgets & tiles → Launchers**; turn it on there. While the app lock is on, launchers get no figures.
+
+What a launcher gets (`fin.data`), version 1. Amounts are in the budget's currency, with cents (12.5 is $12.50); spending is positive:
+
+| field | |
+|---|---|
+| `v` | `1` |
+| `currency`, `symbol` | the budget's currency, like `USD` and `$` |
+| `budget`, `month` | the budget's name (null before one is chosen; then nothing else follows) and the month |
+| `envelope` | envelope budget (true) or tracking |
+| `toBudget`, `spent`, `budgeted`, `leftInBudget`, `spentToday` | this month's figures, as the Budget widget shows them (`spentToday` can be null) |
+| `reviewCount` | transactions waiting in your review inbox |
+| `netWorth`, `netWorthHistory` | net worth now, and at the end of each of the last 12 months (`{month, value}`) |
+| `bills` | the next bills: `{title, amount, date, when}` |
+| `categories`, `overspent` | this month's spending categories, and those below zero, most overspent first: `{name, spent, budgeted, balance, link}` |
+| `months` | income and spending for recent months: `{month, income, spending}` |
+| `pace` | running totals by day for this month and last, and this week: `{monthToDate, lastMonth, daysInMonth, week, weekdayToday, weekAllowance}`, or null |
+| `links` | `centsible://open/…` links for a widget's taps: `budget`, `review`, `add`, `accounts`, `netWorth`, `recurring` |
+
+Fields are only ever added. It's served by `LauncherDataProvider` (authority `app.centsible.budget.omalauncher`), following Omalauncher's `docs/APP_DATA.md`.
+
 ## Duplicates
 
 When a bank connection is reconnected or moved to another provider, the same purchase can come in twice. **Review → ⋮ → Find duplicates** (or the banner in Review) lists pairs: same account and amount, a few days apart. **Merge** uses Actual's own merge (Actual 26.10+), which keeps the bank's copy and carries over the category and notes from either.

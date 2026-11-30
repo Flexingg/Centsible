@@ -51,6 +51,12 @@
             </intent-filter>
         </activity>
 
+        <!-- The budget summary for launcher widgets (Omalauncher's android.app), once allowed in Widgets & tiles. -->
+        <provider
+            android:name=".glance.LauncherDataProvider"
+            android:authorities="${applicationId}.omalauncher"
+            android:exported="true" />
+
         <!-- Picks the chart when a chart widget is placed or reconfigured. -->
         <activity
             android:name=".glance.ChartConfigActivity"
