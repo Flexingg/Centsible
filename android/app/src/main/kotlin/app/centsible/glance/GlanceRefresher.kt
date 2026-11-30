@@ -84,6 +84,7 @@ class GlanceRefresher @Inject constructor(
                             .map { Glanceable.MonthFlow(it.month.raw, it.income.abs(), it.expenses.abs()) }
                     }.getOrDefault(emptyList()),
                     netWorth = runCatching { reports.netWorth(budget, 12).map { Glanceable.NetWorthPoint(it.month.raw, it.netWorth) } }.getOrDefault(emptyList()),
+                    currency = runCatching { engine.preferences(budget).currencyCode }.getOrNull(),
                     sankey = runCatching {
                         val tree = app.centsible.core.model.CategoryTree.of(engine.categoryGroups(budget))
                         app.centsible.core.model.Sankey.of(reports.flows(budget, ym, ym), tree)
@@ -104,6 +105,8 @@ class GlanceRefresher @Inject constructor(
         for (tile in listOf(ReviewTileService::class.java, SyncTileService::class.java, BudgetTileService::class.java, BudgetTile2Service::class.java)) {
             runCatching { TileService.requestListeningState(context, ComponentName(context, tile)) }
         }
+        // Launcher widgets that show the summary (Omalauncher's android.app) read it again.
+        LauncherDataProvider.changed(context)
     }
 
     companion object {
@@ -148,6 +151,7 @@ interface GlanceDeps {
     fun sessions(): SessionStore
     fun services(): AccountServices
     fun widgetSettings(): app.centsible.core.domain.WidgetSettings
+    fun launcherAccess(): app.centsible.core.domain.LauncherAccess
 }
 
 internal fun Context.glanceDeps(): GlanceDeps = EntryPointAccessors.fromApplication(applicationContext, GlanceDeps::class.java)

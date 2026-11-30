@@ -76,6 +76,8 @@ import app.centsible.core.domain.ChartWidgetConfig
 import app.centsible.core.domain.DEFAULT_TILES
 import app.centsible.core.domain.Glanceable
 import app.centsible.core.domain.GlanceableStore
+import app.centsible.core.domain.LauncherAccess
+import app.centsible.core.domain.LauncherApp
 import app.centsible.core.domain.PlacedWidgets
 import app.centsible.core.domain.SavedChart
 import app.centsible.core.domain.TileConfig
@@ -114,6 +116,8 @@ data class WidgetsUiState(
     val showCustomCharts: Boolean = false,
     /** Global visual design system for widgets & custom chart cards. */
     val widgetTheme: WidgetTheme = WidgetTheme.Classic,
+    /** Launchers that asked to read the budget's summary for their widgets, and whether each may. */
+    val launchers: List<LauncherApp> = emptyList(),
 ) {
     companion object {
         const val NEW = -1
@@ -125,11 +129,17 @@ class WidgetsViewModel @Inject constructor(
     private val store: GlanceableStore,
     private val settings: WidgetSettings,
     private val widgets: PlacedWidgets,
+    private val launchers: LauncherAccess,
 ) : ViewModel() {
     private val state = MutableStateFlow(WidgetsUiState(showCustomCharts = true))
     val uiState: StateFlow<WidgetsUiState> = state.asStateFlow()
 
-    init { load() }
+    init {
+        load()
+        viewModelScope.launch { launchers.apps.collect { apps -> state.update { it.copy(launchers = apps) } } }
+    }
+
+    fun allowLauncher(pkg: String, allowed: Boolean) = viewModelScope.launch { launchers.setAllowed(pkg, allowed) }
 
     fun load() = viewModelScope.launch {
         val data = store.read()
@@ -246,6 +256,7 @@ fun WidgetsRoute(onBack: () -> Unit, viewModel: WidgetsViewModel = hiltViewModel
         onDeleteCustomChart = viewModel::deleteCustomChart,
         onPinCustomChart = viewModel::pinCustomChart,
         onSelectWidgetTheme = viewModel::selectWidgetTheme,
+        onAllowLauncher = viewModel::allowLauncher,
     )
 }
 
@@ -266,6 +277,7 @@ fun WidgetsScreen(
     onDeleteCustomChart: (SavedChart) -> Unit = {},
     onPinCustomChart: (SavedChart) -> Unit = {},
     onSelectWidgetTheme: (WidgetTheme) -> Unit = {},
+    onAllowLauncher: (String, Boolean) -> Unit = { _, _ -> },
     today: LocalDate = LocalDate.now(),
 ) {
     val colors = CentsibleTheme.colors
@@ -360,6 +372,23 @@ fun WidgetsScreen(
                     state.tiles.forEachIndexed { slot, config ->
                         Spacer(Modifier.height(10.dp))
                         TileRow(slot, config, state.data, today) { chooseTile(slot) }
+                    }
+                }
+            }
+            item {
+                SectionCard("Launchers") {
+                    Text(
+                        if (state.launchers.isEmpty()) {
+                            "Launchers like Omalauncher can show your budget in their own widgets. When one asks, it's listed here for you to allow."
+                        } else {
+                            "These launchers asked to show your budget in their own widgets: what's left, spending, bills, categories and net worth. Only the ones you allow can read it, and none can while the app lock is on."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                    state.launchers.forEach { app ->
+                        Spacer(Modifier.height(6.dp))
+                        ToggleRow(app.label, app.allowed) { onAllowLauncher(app.pkg, it) }
                     }
                 }
             }
