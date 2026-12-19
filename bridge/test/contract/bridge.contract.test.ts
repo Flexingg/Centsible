@@ -75,6 +75,7 @@ beforeAll(async () => {
   rmSync(bridgeData, { recursive: true, force: true });
   mkdirSync(join(bridgeData, 'actual'), { recursive: true });
   config = {
+    mcp: { mode: 'write', member: 'Jo', token: randomUUID() },
     port: 0,
     host: '127.0.0.1',
     dataDir: bridgeData,
@@ -1104,6 +1105,31 @@ describe('personal preferences', () => {
     await call({ method: 'PUT', url: url(food), path: PATH, token: owner.accessToken, body: {} });
     const after = await call({ method: 'GET', url: `/v1/budgets/${budgetId}/appearance`, path: '/v1/budgets/{budgetId}/appearance', token: owner.accessToken });
     expect((after.body as { categories: { categoryId: string }[] }).categories.some((c: { categoryId: string }) => c.categoryId === food)).toBe(false);
+  });
+});
+
+describe('MCP', () => {
+  it('creates and removes an Actual transaction through MCP with a REST read in between', async () => {
+    async function invoke(name: string, args: object) {
+      const response = await app.inject({
+        method: 'POST', url: '/mcp',
+        headers: { authorization: 'Bearer ' + config.mcp!.token, accept: 'application/json, text/event-stream' },
+        payload: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+      });
+      expect(response.statusCode).toBe(200);
+      const result = response.json().result;
+      expect(result.isError, result.content[0].text).toBeFalsy();
+      return JSON.parse(result.content[0].text);
+    }
+    const id = randomUUID();
+    const body = { id, accountId: actual.accounts.card, date: `${actual.month}-12`, amount: -1234, payeeName: 'MCP test' };
+    expect(await invoke('createTransaction', { params: { budgetId }, body })).toMatchObject({ id, amount: -1234 });
+    const read = await app.inject({
+      url: `/v1/budgets/${budgetId}/transactions/${id}`,
+      headers: { authorization: 'Bearer ' + owner.accessToken },
+    });
+    expect(read.json()).toMatchObject({ id, amount: -1234 });
+    await invoke('deleteTransaction', { params: { budgetId, transactionId: id } });
   });
 });
 

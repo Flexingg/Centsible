@@ -19,6 +19,33 @@ The app listens on port **8787**. Point your Cloudflare tunnel's public hostname
 
 Actual's own web app is on port 5006 inside the app. It's off by default; turn it on under **Network** to use it on your network, or give your tunnel a second hostname pointing at `http://<hostname>:5006`.
 
+## Gemini CLI and other MCP clients
+
+The bridge serves Streamable HTTP at `/mcp` on the existing HTTPS address. Access starts **off**. One token acts as one household member. Anyone holding it can use that member's enabled tools, and results can include financial records sent to your model provider.
+
+1. In Centsible, open **More → Settings → Household**. Create a member named **Gemini** and grant access to the intended budgets. Choose **Viewer** for reports or **Member** for budget edits.
+2. In Home Assistant, open **Settings → Apps → Centsible → Configuration**. Set **MCP household member** to the exact display name. Generate a secret locally with `openssl rand -hex 32` and paste it into **MCP bearer token**.
+3. Choose **MCP permissions**, save and restart Centsible. Use `read_only` to limit calls to reads. With `write`, Members can also change budgets, transactions and bank links. Viewers stay read-only. **Owner + write** grants every budget and administration, including invites, backup downloads, restores, deletes and server updates.
+4. Set `CENTSIBLE_MCP_TOKEN` in the environment that launches Gemini CLI. Merge this entry into `~/.gemini/settings.json`, replacing the example hostname.
+
+```json
+{
+  "mcpServers": {
+    "centsible": {
+      "httpUrl": "https://budget-api.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${CENTSIBLE_MCP_TOKEN}" },
+      "trust": false
+    }
+  }
+}
+```
+
+If the hostname uses Cloudflare Access, include `CF-Access-Client-Id` and `CF-Access-Client-Secret` in the same headers using environment variables. Keep client confirmations enabled. Run `gemini mcp list`, then ask Gemini to list budgets and show the current month. To revoke access, switch to `off` or replace the secret and restart. Budget grant changes take effect on the next request.
+
+Tool names match the bridge's OpenAPI operation IDs. For example, call `listBudgets`, then `getBudgetMonth` with `{"params":{"budgetId":"…","month":"2026-01"}}`. Use `query` for filters and `body` for JSON payloads. Amounts are integer cents. Reuse the same transaction ID or `moveMoney` idempotency key when retrying the same request.
+
+The tools cover signed-in bridge operations. Initial setup and device authentication stay with the app. Phone settings, offline queues, biometric prompts and interactive bank sign-in still require the device or provider UI. Imports need base64 data and backup downloads return binary MCP resources, subject to client size and format support.
+
 ## Moving from Docker Compose
 
 Your old setup has two folders next to `docker-compose.yml`: `actual-data` and `bridge-data`.
