@@ -93,31 +93,48 @@ it('keeps Cloudflare credentials out of invites and rejects disabled members', a
   expect((await app.inject({ method: 'POST', url: '/mcp', headers })).statusCode).toBe(403);
 });
 
-it('links Gemini with consent, single-use PKCE codes and rotating MCP-only tokens', async () => {
+it('links Gemini with consent, single-use PKCE codes and MCP-only tokens', async () => {
   const redirect_uri = 'https://oauth-redirect.googleusercontent.com/r/example';
+  const sibling_uri = 'https://oauth-redirect.googleusercontent.com/a/example';
+  const gemini_uris = [
+    'https://oauth-redirect-sandbox.googleusercontent.com/r/example',
+    'https://oauth-redirect-test.googleusercontent.com/r/example',
+    redirect_uri,
+    'https://oauth-redirect-sandbox.googleusercontent.com/a/example',
+    'https://oauth-redirect-test.googleusercontent.com/a/example',
+    sibling_uri,
+  ];
   const { app, member, store } = await start('read_only', 'viewer', redirect_uri);
   const probe = await app.inject({ method: 'POST', url: '/mcp' });
   expect(probe.headers['www-authenticate']).toContain('https://example.org/.well-known/oauth-protected-resource/mcp');
   expect((await app.inject('/.well-known/oauth-protected-resource/mcp')).json().resource).toBe('https://example.org/mcp');
   expect((await app.inject('/.well-known/oauth-authorization-server')).json().registration_endpoint).toBe('https://example.org/oauth/register');
-  const register = (uri: string) => app.inject({ method: 'POST', url: '/oauth/register', payload: {
-    redirect_uris: [uri], token_endpoint_auth_method: 'client_secret_post',
+  const register = (uris: string[], method = 'client_secret_post') => app.inject({ method: 'POST', url: '/oauth/register', payload: {
+    redirect_uris: uris, token_endpoint_auth_method: method,
   } });
-  expect((await register(redirect_uri + 'x')).statusCode).toBe(400);
-  const { client_id, client_secret } = (await register(redirect_uri)).json();
+  expect((await register([...gemini_uris, redirect_uri + 'x'])).statusCode).toBe(400);
+  const regRes = await register(gemini_uris);
+  expect(regRes.statusCode).toBe(201);
+  const regBody = regRes.json();
+  expect(regBody.redirect_uris).toEqual(gemini_uris);
+  const { client_id, client_secret } = regBody;
   const code_verifier = 'x'.repeat(64);
-  const query = new URLSearchParams({
-    client_id, redirect_uri, response_type: 'code', state: 'a&b', code_challenge_method: 'S256',
-    code_challenge: createHash('sha256').update(code_verifier).digest('base64url'),
-  });
-  const url = '/oauth/authorize?' + query;
-  const page = await app.inject(url);
-  const csrf = page.body.match(/name="csrf" value="([^"]+)"/)![1]!;
   const form = { 'content-type': 'application/x-www-form-urlencoded' };
-  const allow = (secret: string) => app.inject({
-    method: 'POST', url, headers: { ...form, cookie: '__Host-centsible=' + csrf, origin: 'https://example.org' },
-    payload: new URLSearchParams({ action: 'allow', secret, csrf }).toString(),
-  });
+  const authorizeCode = async (cid: string, uri: string) => {
+    const query = new URLSearchParams({
+      client_id: cid, redirect_uri: uri, response_type: 'code', state: 'a&b', code_challenge_method: 'S256',
+      code_challenge: createHash('sha256').update(code_verifier).digest('base64url'),
+    });
+    const url = '/oauth/authorize?' + query;
+    const page = await app.inject(url);
+    const csrf = page.body.match(/name="csrf" value="([^"]+)"/)![1]!;
+    const allow = (secret: string) => app.inject({
+      method: 'POST', url, headers: { ...form, cookie: '__Host-centsible=' + csrf, origin: 'https://example.org' },
+      payload: new URLSearchParams({ action: 'allow', secret, csrf }).toString(),
+    });
+    return { allow };
+  };
+  const { allow } = await authorizeCode(client_id, sibling_uri);
   expect((await allow('wrong')).statusCode).toBe(400);
   const callback = new URL(String((await allow(token)).headers.location));
   expect(callback.searchParams.get('state')).toBe('a&b');
@@ -125,7 +142,8 @@ it('links Gemini with consent, single-use PKCE codes and rotating MCP-only token
     method: 'POST', url: '/oauth/token', headers: form,
     payload: new URLSearchParams({ client_id, client_secret, ...params }).toString(),
   });
-  const grant = { grant_type: 'authorization_code', code: callback.searchParams.get('code')!, code_verifier, redirect_uri };
+  const grant = { grant_type: 'authorization_code', code: callback.searchParams.get('code')!, code_verifier, redirect_uri: sibling_uri };
+  expect((await exchange({ ...grant, redirect_uri })).statusCode).toBe(400);
   expect((await exchange({ ...grant, code_verifier: 'y'.repeat(64) })).statusCode).toBe(400);
   const { access_token, refresh_token } = (await exchange(grant)).json();
   expect((await exchange(grant)).statusCode).toBe(400);
@@ -133,9 +151,27 @@ it('links Gemini with consent, single-use PKCE codes and rotating MCP-only token
   expect((await get('/mcp', access_token)).statusCode).toBe(405);
   expect((await get('/v1/me', access_token)).statusCode).toBe(401);
   expect((await get('/mcp', refresh_token)).statusCode).toBe(401);
+  // Confidential clients keep the same refresh token (Google Connected Apps Persistent Linking).
   const refresh = { grant_type: 'refresh_token', refresh_token };
-  expect((await exchange(refresh)).statusCode).toBe(200);
-  expect((await exchange(refresh)).statusCode).toBe(400);
+  const ref1 = await exchange(refresh);
+  expect(ref1.statusCode).toBe(200);
+  expect(ref1.json().refresh_token).toBe(refresh_token);
+  const ref2 = await exchange(refresh);
+  expect(ref2.statusCode).toBe(200);
+  expect(ref2.json().refresh_token).toBe(refresh_token);
+  // Public clients still rotate refresh tokens.
+  const pubClient = (await register([redirect_uri], 'none')).json();
+  const pubAuth = await authorizeCode(pubClient.client_id, redirect_uri);
+  const pubCode = new URL(String((await pubAuth.allow(token)).headers.location)).searchParams.get('code')!;
+  const pubExchange = (params: Record<string, string>) => app.inject({
+    method: 'POST', url: '/oauth/token', headers: form,
+    payload: new URLSearchParams({ client_id: pubClient.client_id, ...params }).toString(),
+  });
+  const pubTokens = (await pubExchange({ grant_type: 'authorization_code', code: pubCode, code_verifier, redirect_uri })).json();
+  const pubRef1 = await pubExchange({ grant_type: 'refresh_token', refresh_token: pubTokens.refresh_token });
+  expect(pubRef1.statusCode).toBe(200);
+  expect(pubRef1.json().refresh_token).not.toBe(pubTokens.refresh_token);
+  expect((await pubExchange({ grant_type: 'refresh_token', refresh_token: pubTokens.refresh_token })).statusCode).toBe(400);
   store.db.prepare('UPDATE members SET disabled = 1 WHERE id = ?').run(member.id);
   expect((await get('/mcp', access_token)).statusCode).toBe(403);
 });

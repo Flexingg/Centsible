@@ -32,7 +32,7 @@ If you use Cloudflare Access, Google must reach these exact paths without a Clou
 - `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server`
 - `/oauth/register`, `/oauth/authorize`, `/oauth/token`
 
-Check that the metadata URLs return JSON and an unauthenticated GET to /mcp returns 401 with a WWW-Authenticate header. OAuth uses S256 PKCE, one-hour access tokens and rotating refresh tokens valid for 90 days after use. Rotate the MCP bearer token and restart to revoke existing credentials. Clearing the redirect URI disables OAuth while retaining CLI access.
+Check that the metadata URLs return JSON and an unauthenticated GET to /mcp returns 401 with a WWW-Authenticate header. Pasting Gemini's redirect URI automatically permits Google's sibling web/app/sandbox/test callback hosts for that exact connector. OAuth uses S256 PKCE and one-hour access tokens; confidential clients keep a sliding 90-day refresh token, while public clients rotate refresh tokens valid for 90 days after use. Rotate the MCP bearer token and restart to revoke existing credentials. Clearing the redirect URI disables OAuth while retaining CLI access.
 
 ## Gemini CLI and other MCP clients
 

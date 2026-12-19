@@ -23,9 +23,30 @@ function fields(data: unknown): Fields | null {
   return Object.assign(Object.create(null), data);
 }
 
+const googleRedirectHosts = [
+  'oauth-redirect.googleusercontent.com',
+  'oauth-redirect-sandbox.googleusercontent.com',
+  'oauth-redirect-test.googleusercontent.com',
+];
+
+function allowedRedirects(redirect: string): Set<string> {
+  const allowed = new Set([redirect]);
+  const url = new URL(redirect);
+  const match = /^\/[ra]\/([^/]+)$/.exec(url.pathname);
+  if (googleRedirectHosts.includes(url.hostname) && match && !url.search) {
+    for (const host of googleRedirectHosts) {
+      for (const prefix of ['r', 'a']) {
+        allowed.add(`https://${host}/${prefix}/${match[1]}`);
+      }
+    }
+  }
+  return allowed;
+}
+
 export function registerOAuth(app: FastifyInstance, store: HouseholdStore,
   config: NonNullable<BridgeConfig['mcp']>, issuer: string, redirect: string) {
   const resource = issuer + '/mcp';
+  const allowed = allowedRedirects(redirect);
   const member = () => store.findMemberByName(config.member);
   const binding = (m: Member) => hash(JSON.stringify([config.token, resource, redirect, config.mode, m.id, m.role]));
   const db = store.db;
@@ -37,6 +58,7 @@ export function registerOAuth(app: FastifyInstance, store: HouseholdStore,
   const prune = db.prepare('DELETE FROM mcp_grants WHERE expires <= ?');
   const lookup = db.prepare('SELECT challenge FROM mcp_grants WHERE digest=? AND kind=? AND client=? AND binding=? AND expires>?');
   const remove = db.prepare('DELETE FROM mcp_grants WHERE digest=?');
+  const extend = db.prepare('UPDATE mcp_grants SET expires=? WHERE digest=?');
   function issue(kind: string, client: string, subject: string, seconds: number, challenge = '') {
     const value = random();
     prune.run(Date.now());
@@ -44,8 +66,9 @@ export function registerOAuth(app: FastifyInstance, store: HouseholdStore,
     return value;
   }
 
-  // Stateless registration for the single operator-pinned callback. Registration
-  // alone confers no access. Each confidential client receives its own secret.
+  // Stateless registration for the operator-pinned callback (plus Google's sibling
+  // web/app/sandbox/test hosts for the same connector). Registration alone confers no
+  // access. Each confidential client receives its own secret.
   const methods = ['client_secret_basic', 'client_secret_post', 'none'];
   function clientSecret(id: string) {
     return createHmac('sha256', config.token).update(JSON.stringify(['client', resource, redirect, id])).digest('base64url');
@@ -66,15 +89,16 @@ export function registerOAuth(app: FastifyInstance, store: HouseholdStore,
     app.get(path, async () => ({ resource, authorization_servers: [issuer], scopes_supported: ['mcp'], bearer_methods_supported: ['header'] }));
   }
   app.post(register, { bodyLimit: 16384 }, async (req, reply) => {
-    const data = req.body as Fields | null;
+    const data = req.body as Record<string, unknown> | null;
     const uris = data?.redirect_uris;
-    if (!Array.isArray(uris) || uris.length !== 1 || uris[0] !== redirect) return error(reply, 'invalid_redirect_uri');
+    if (!Array.isArray(uris) || !uris.length || uris.length > 16 ||
+        uris.some(u => typeof u !== 'string' || !allowed.has(u))) return error(reply, 'invalid_redirect_uri');
     const method = data?.token_endpoint_auth_method ?? 'client_secret_basic';
-    if (!methods.includes(method)) return error(reply, 'invalid_client_metadata');
+    if (typeof method !== 'string' || !methods.includes(method)) return error(reply, 'invalid_client_metadata');
     const prefix = method + '.' + random();
     const id = prefix + '.' + clientSecret('registration:' + prefix);
     return reply.code(201).send({
-      client_id: id, redirect_uris: [redirect], token_endpoint_auth_method: method,
+      client_id: id, redirect_uris: [...new Set(uris as string[])], token_endpoint_auth_method: method,
       grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
       ...(method === 'none' ? {} : { client_secret: clientSecret(id), client_secret_expires_at: 0 }),
     });
@@ -92,12 +116,12 @@ export function registerOAuth(app: FastifyInstance, store: HouseholdStore,
       handler: async (req, reply) => {
         const q = fields(req.query);
         const m = member();
-        if (!m || m.disabled || !q || !clientMethod(q.client_id ?? '') || q.redirect_uri !== redirect ||
+        if (!m || m.disabled || !q || !clientMethod(q.client_id ?? '') || !q.redirect_uri || !allowed.has(q.redirect_uri) ||
             q.response_type !== 'code' || q.code_challenge_method !== 'S256' ||
             !/^[\w-]{43}$/.test(q.code_challenge ?? '') ||
             (q.resource !== undefined && q.resource !== resource)) return error(reply);
         if (q.scope && q.scope !== 'mcp') return error(reply, 'invalid_scope');
-        const target = new URL(redirect);
+        const target = new URL(q.redirect_uri);
         if (q.state !== undefined) target.searchParams.set('state', q.state);
         reply.header('Referrer-Policy', 'no-referrer');
         if (req.method === 'GET') {
@@ -108,7 +132,7 @@ export function registerOAuth(app: FastifyInstance, store: HouseholdStore,
             <title>Connect Centsible</title><h1>Connect Centsible to Gemini?</h1>
             <p>Gemini can access financial data as ${escapeHtml(m.displayName)} (${m.role}).
             ${config.mode === 'write' ? 'Changes are enabled up to this role, including administration for owners.' : 'Read-only access.'}</p>
-            <p>Callback: ${escapeHtml(redirect)}</p>
+            <p>Callback: ${escapeHtml(q.redirect_uri)}</p>
             <form method="post"><input type="hidden" name="csrf" value="${csrf}">
             <label>Centsible MCP bearer token <input type="password" name="secret" autocomplete="off" required></label>
             <button name="action" value="allow">Allow</button>
@@ -120,7 +144,7 @@ export function registerOAuth(app: FastifyInstance, store: HouseholdStore,
         if (form.action === 'deny') target.searchParams.set('error', 'access_denied');
         else {
           if (form.action !== 'allow' || !equal(form.secret ?? '', config.token)) return error(reply, 'access_denied');
-          target.searchParams.set('code', issue('code', q.client_id!, binding(m), 120, q.code_challenge!));
+          target.searchParams.set('code', issue('code', q.client_id!, binding(m), 120, q.code_challenge! + '\n' + q.redirect_uri));
         }
         reply.header('Set-Cookie', '__Host-centsible=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
         return reply.redirect(target.href, 303);
@@ -152,12 +176,29 @@ export function registerOAuth(app: FastifyInstance, store: HouseholdStore,
       const key = hash((code ? body.code : body.refresh_token) ?? '');
       const result = db.transaction(() => {
         const grant = lookup.get(key, code ? 'code' : 'refresh', id, subject, Date.now()) as { challenge: string } | undefined;
-        if (!grant || (code && (body.redirect_uri !== redirect ||
-            !/^[\w.~-]{43,128}$/.test(body.code_verifier ?? '') || hash(body.code_verifier!) !== grant.challenge))) return;
-        remove.run(key);
+        if (!grant) return;
+        if (code) {
+          const [expectedChallenge, expectedRedirect] = grant.challenge.split('\n');
+          if (body.redirect_uri !== expectedRedirect ||
+              !/^[\w.~-]{43,128}$/.test(body.code_verifier ?? '') ||
+              hash(body.code_verifier!) !== expectedChallenge) return;
+          remove.run(key);
+          return {
+            access_token: issue('access', '', subject, 3600), token_type: 'Bearer', expires_in: 3600,
+            refresh_token: issue('refresh', id, subject, 90 * 86400), scope: 'mcp',
+          };
+        }
+        if (method === 'none') {
+          remove.run(key);
+          return {
+            access_token: issue('access', '', subject, 3600), token_type: 'Bearer', expires_in: 3600,
+            refresh_token: issue('refresh', id, subject, 90 * 86400), scope: 'mcp',
+          };
+        }
+        extend.run(Date.now() + 90 * 86400 * 1000, key);
         return {
           access_token: issue('access', '', subject, 3600), token_type: 'Bearer', expires_in: 3600,
-          refresh_token: issue('refresh', id, subject, 90 * 86400), scope: 'mcp',
+          refresh_token: body.refresh_token!, scope: 'mcp',
         };
       })();
       return result ?? error(reply, 'invalid_grant');
