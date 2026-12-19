@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { readSavedActualPassword } from './setup.js';
 
 export type BridgeConfig = {
+  mcp?: { mode: 'read_only' | 'write'; member: string; token: string };
   port: number;
   host: string;
   dataDir: string;
@@ -65,7 +66,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
   const cfId = env.CF_ACCESS_CLIENT_ID;
   const cfSecret = env.CF_ACCESS_CLIENT_SECRET;
 
+  const mode = env.BRIDGE_MCP_MODE || 'off';
+  let mcp: BridgeConfig['mcp'];
+  if (mode !== 'off') {
+    const member = required(env, 'BRIDGE_MCP_MEMBER').trim();
+    const token = required(env, 'BRIDGE_MCP_TOKEN');
+    if ((mode !== 'read_only' && mode !== 'write') || !member || !/^[A-Za-z0-9._~-]{32,256}$/.test(token)) {
+      throw new Error('Invalid MCP configuration. Check mode, member and token (32–256 URL-safe characters).');
+    }
+    mcp = { mode, member, token };
+  }
+
   return {
+    mcp,
     port: Number(env.BRIDGE_PORT ?? 8787),
     host: env.BRIDGE_HOST ?? '0.0.0.0',
     dataDir,
