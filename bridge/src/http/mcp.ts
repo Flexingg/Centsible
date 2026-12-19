@@ -1,9 +1,10 @@
+import { registerOAuth } from './mcp-oauth.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type Tool, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import type { FastifyInstance, FastifyRequest, RouteOptions } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest, RouteOptions } from 'fastify';
 import { z } from 'zod';
 import type { HouseholdStore, Member } from '../auth/store.js';
 import type { BridgeConfig } from '../config.js';
@@ -122,7 +123,8 @@ function digest(value: string) {
   return createHash('sha256').update(value).digest();
 }
 
-export function registerMcp(app: FastifyInstance, config: Config, store: HouseholdStore) {
+export function registerMcp(app: FastifyInstance, config: Config, store: HouseholdStore, issuer: string) {
+  const oauth = config.redirectUri ? registerOAuth(app, store, config, issuer, config.redirectUri) : null;
   const catalog = new Map<string, Operation>();
   app.addHook('onRoute', route => {
     const name = operations.get(`${route.method} ${route.url}`);
@@ -131,10 +133,14 @@ export function registerMcp(app: FastifyInstance, config: Config, store: Househo
 
   const expected = digest('Bearer ' + config.token);
   const createdAt = new Date().toISOString();
-  async function authenticate(req: FastifyRequest) {
+  async function authenticate(req: FastifyRequest, reply: FastifyReply) {
     if (req.headers.origin) throw ApiError.forbidden('Use a server-side MCP client');
-    if (!timingSafeEqual(expected, digest(req.headers.authorization ?? ''))) throw ApiError.unauthorized();
+    const header = req.headers.authorization ?? '';
     const member = store.findMemberByName(config.member);
+    if (!timingSafeEqual(expected, digest(header)) && !oauth?.valid(header, member)) {
+      if (oauth) reply.header('WWW-Authenticate', oauth.challenge);
+      throw ApiError.unauthorized();
+    }
     if (!member || member.disabled) throw ApiError.forbidden('MCP household member unavailable');
     req.auth = { member, device: {
       id: 'mcp:' + member.id, memberId: member.id, name: 'MCP', platform: 'other', createdAt, lastSeenAt: null,

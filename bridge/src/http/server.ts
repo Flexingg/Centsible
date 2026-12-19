@@ -1,3 +1,4 @@
+import { oauthPaths } from './mcp-oauth.js';
 import { registerMcp, internalMcpRequest } from './mcp.js';
 import type { RuleTools } from '../actual/rule-tools.js';
 import type { AutomationOps } from '../actual/automation-ops.js';
@@ -106,6 +107,7 @@ export async function buildServer(deps: Deps, opts: { logger?: boolean | object 
       req.auth = internal.auth;
       return;
     }
+    if (deps.config.mcp?.redirectUri && oauthPaths.has(path)) return;
     if (deps.config.mcp && path === '/mcp') return; // Separate MCP bearer authentication.
     if (PUBLIC_ROUTES.has(path)) return;
     const header = req.headers.authorization;
@@ -144,7 +146,7 @@ export async function buildServer(deps: Deps, opts: { logger?: boolean | object 
       .send({ type: 'about:blank', title: 'Not found', status: 404, code: 'not_found', detail: `${req.method} ${req.url}` }),
   );
 
-  if (deps.config.mcp) registerMcp(app, deps.config.mcp, deps.store);
+  if (deps.config.mcp) registerMcp(app, deps.config.mcp, deps.store, deps.config.publicUrl);
   await app.register(systemRoutes(deps));
   await app.register(setupRoutes(deps));
   await app.register(authRoutes(deps));

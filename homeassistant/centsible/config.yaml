@@ -29,6 +29,7 @@ options:
   mcp_mode: "off"
   mcp_member: ""
   mcp_token: ""
+  mcp_redirect_uri: ""
   public_url: ""
   cloudflare_access_client_id: ""
   cloudflare_access_client_secret: ""
@@ -39,6 +40,7 @@ schema:
   mcp_mode: list(off|read_only|write)
   mcp_member: str?
   mcp_token: password?
+  mcp_redirect_uri: str?
   public_url: str
   cloudflare_access_client_id: str?
   cloudflare_access_client_secret: password?
