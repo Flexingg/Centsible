@@ -127,6 +127,7 @@ it('links Gemini with consent, single-use PKCE codes and MCP-only tokens', async
     });
     const url = '/oauth/authorize?' + query;
     const page = await app.inject(url);
+    expect(page.headers['referrer-policy']).toBe('same-origin');
     const csrf = page.body.match(/name="csrf" value="([^"]+)"/)![1]!;
     const allow = (secret: string) => app.inject({
       method: 'POST', url, headers: { ...form, cookie: '__Host-centsible=' + csrf, origin: 'https://example.org' },
@@ -136,7 +137,9 @@ it('links Gemini with consent, single-use PKCE codes and MCP-only tokens', async
   };
   const { allow } = await authorizeCode(client_id, sibling_uri);
   expect((await allow('wrong')).statusCode).toBe(400);
-  const callback = new URL(String((await allow(token)).headers.location));
+  const allowedRes = await allow(`  ${token}\n`);
+  expect(allowedRes.headers['referrer-policy']).toBe('no-referrer');
+  const callback = new URL(String(allowedRes.headers.location));
   expect(callback.searchParams.get('state')).toBe('a&b');
   const exchange = (params: Record<string, string>) => app.inject({
     method: 'POST', url: '/oauth/token', headers: form,

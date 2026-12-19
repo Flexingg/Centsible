@@ -116,16 +116,23 @@ export function registerOAuth(app: FastifyInstance, store: HouseholdStore,
       handler: async (req, reply) => {
         const q = fields(req.query);
         const m = member();
-        if (!m || m.disabled || !q || !clientMethod(q.client_id ?? '') || !q.redirect_uri || !allowed.has(q.redirect_uri) ||
+        if (!m || m.disabled) {
+          req.log.warn({ reason: !m ? 'member_missing' : 'member_disabled' }, 'mcp oauth authorize rejected');
+          return error(reply);
+        }
+        if (!q || !clientMethod(q.client_id ?? '') || !q.redirect_uri || !allowed.has(q.redirect_uri) ||
             q.response_type !== 'code' || q.code_challenge_method !== 'S256' ||
             !/^[\w-]{43}$/.test(q.code_challenge ?? '') ||
-            (q.resource !== undefined && q.resource !== resource)) return error(reply);
+            (q.resource !== undefined && q.resource !== resource)) {
+          req.log.warn({ reason: 'invalid_params' }, 'mcp oauth authorize rejected');
+          return error(reply);
+        }
         if (q.scope && q.scope !== 'mcp') return error(reply, 'invalid_scope');
         const target = new URL(q.redirect_uri);
         if (q.state !== undefined) target.searchParams.set('state', q.state);
-        reply.header('Referrer-Policy', 'no-referrer');
         if (req.method === 'GET') {
           const csrf = random();
+          reply.header('Referrer-Policy', 'same-origin');
           reply.header('Set-Cookie', '__Host-centsible=' + csrf + '; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=300');
           reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
           return reply.type('text/html; charset=utf-8').send(`<!doctype html><meta name="viewport" content="width=device-width">
@@ -138,12 +145,20 @@ export function registerOAuth(app: FastifyInstance, store: HouseholdStore,
             <button name="action" value="allow">Allow</button>
             <button name="action" value="deny" formnovalidate>Cancel</button></form>`);
         }
+        reply.header('Referrer-Policy', 'no-referrer');
         const form = fields(req.body);
         if (req.headers.origin !== issuer || !form?.csrf ||
-            !req.headers.cookie?.split(/;\s*/).includes('__Host-centsible=' + form.csrf)) return error(reply);
+            !req.headers.cookie?.split(/;\s*/).includes('__Host-centsible=' + form.csrf)) {
+          const reason = req.headers.origin !== issuer ? 'origin_mismatch' : !form?.csrf ? 'csrf_missing' : 'cookie_missing_or_mismatch';
+          req.log.warn({ reason, origin: req.headers.origin }, 'mcp oauth authorize rejected');
+          return error(reply);
+        }
         if (form.action === 'deny') target.searchParams.set('error', 'access_denied');
         else {
-          if (form.action !== 'allow' || !equal(form.secret ?? '', config.token)) return error(reply, 'access_denied');
+          if (form.action !== 'allow' || !equal((form.secret ?? '').trim(), config.token)) {
+            req.log.warn({ reason: form.action !== 'allow' ? 'invalid_action' : 'invalid_secret' }, 'mcp oauth authorize rejected');
+            return error(reply, 'access_denied');
+          }
           target.searchParams.set('code', issue('code', q.client_id!, binding(m), 120, q.code_challenge! + '\n' + q.redirect_uri));
         }
         reply.header('Set-Cookie', '__Host-centsible=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0');
