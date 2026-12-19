@@ -19,6 +19,21 @@ The app listens on port **8787**. Point your Cloudflare tunnel's public hostname
 
 Actual's own web app is on port 5006 inside the app. It's off by default; turn it on under **Network** to use it on your network, or give your tunnel a second hostname pointing at `http://<hostname>:5006`.
 
+## Gemini Connected Apps
+
+1. Set up a dedicated household member, MCP bearer token and permissions as in steps 1–3 below. Start with a Viewer and read_only. Use a random token even if you only use OAuth.
+2. In Gemini on the web, add a custom connected app. Enter your Centsible HTTPS address followed by `/mcp`. Under **Additional settings**, select **Copy redirect URI**.
+3. Paste that exact value into **Gemini OAuth redirect URI** in Home Assistant’s Centsible configuration. The public address must be your HTTPS origin without a path. Save and restart.
+4. Retry in Gemini with Client ID and Client secret blank. On your own Centsible domain, verify the member and permissions, enter the MCP bearer token and choose **Allow**. Never paste the token into Gemini. Try asking for a list of budgets.
+
+If you use Cloudflare Access, Google must reach these exact paths without a Cloudflare service token or sign-in page. Keep the rest of the bridge protected, especially /v1. Exempt only these routes from the outer Access policy and caching:
+
+- `/mcp` (still requires Centsible authentication)
+- `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server`
+- `/oauth/register`, `/oauth/authorize`, `/oauth/token`
+
+Check that the metadata URLs return JSON and an unauthenticated GET to /mcp returns 401 with a WWW-Authenticate header. OAuth uses S256 PKCE, one-hour access tokens and rotating refresh tokens valid for 90 days after use. Rotate the MCP bearer token and restart to revoke existing credentials. Clearing the redirect URI disables OAuth while retaining CLI access.
+
 ## Gemini CLI and other MCP clients
 
 The bridge serves Streamable HTTP at `/mcp` on the existing HTTPS address. Access starts **off**. One token acts as one household member. Anyone holding it can use that member's enabled tools, and results can include financial records sent to your model provider.

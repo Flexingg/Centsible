@@ -46,7 +46,11 @@ Actual's server and the bridge run together as one Home Assistant app, updated f
 
 The setup code works once, until the first owner exists; knowing the bridge's address isn't enough to claim it. Prefer the command line? `docker compose exec bridge node dist/admin/cli.js add-member --name "Jo" --role owner --pair` still prints an owner invite QR code.
 
-## MCP for Gemini CLI
+## MCP for Gemini
+
+For Gemini Connected Apps, follow the [OAuth setup](homeassistant/centsible/DOCS.md#gemini-connected-apps). On a standalone bridge, set `BRIDGE_MCP_REDIRECT_URI` to Gemini’s exact HTTPS callback in the bridge environment alongside the MCP settings below.
+
+### Gemini CLI
 
 The bridge includes an optional Streamable HTTP endpoint at `/mcp`. Follow the [Home Assistant and Gemini CLI setup](homeassistant/centsible/DOCS.md#gemini-cli-and-other-mcp-clients). For Docker Compose set `BRIDGE_MCP_MODE` (`off`, `read_only` or `write`), `BRIDGE_MCP_MEMBER` (existing display name) and `BRIDGE_MCP_TOKEN` (generate with `openssl rand -hex 32`) in `.env`, then recreate the bridge. Use a dedicated household member with the required budgets. Owner write access includes household and server administration.
 

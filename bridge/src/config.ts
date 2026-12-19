@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { readSavedActualPassword } from './setup.js';
 
 export type BridgeConfig = {
-  mcp?: { mode: 'read_only' | 'write'; member: string; token: string };
+  mcp?: { mode: 'read_only' | 'write'; member: string; token: string; redirectUri?: string };
   port: number;
   host: string;
   dataDir: string;
@@ -74,7 +74,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     if ((mode !== 'read_only' && mode !== 'write') || !member || !/^[A-Za-z0-9._~-]{32,256}$/.test(token)) {
       throw new Error('Invalid MCP configuration. Check mode, member and token (32–256 URL-safe characters).');
     }
-    mcp = { mode, member, token };
+    const redirectUri = env.BRIDGE_MCP_REDIRECT_URI?.trim() || undefined;
+    if (redirectUri) {
+      const issuer = required(env, 'BRIDGE_PUBLIC_URL').replace(/\/+$/, '');
+      if (!issuer.startsWith('https://') || new URL(issuer).origin !== issuer ||
+          !redirectUri.startsWith('https://') || redirectUri.includes('#') ||
+          new URL(redirectUri).href !== redirectUri || new URL(redirectUri).username || new URL(redirectUri).password) {
+        throw new Error('MCP OAuth requires an HTTPS public origin and an exact HTTPS redirect URI');
+      }
+    }
+    mcp = { mode, member, token, redirectUri };
   }
 
   return {

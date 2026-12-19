@@ -160,6 +160,7 @@ if (publicUrl) {
     BRIDGE_PUBLIC_URL: publicUrl,
     BRIDGE_MCP_MODE: options.mcp_mode || 'off',
     BRIDGE_MCP_MEMBER: options.mcp_member || '',
+    BRIDGE_MCP_REDIRECT_URI: options.mcp_redirect_uri || '',
     BRIDGE_MCP_TOKEN: options.mcp_token || '',
     BRIDGE_TRUST_PROXY: 'true',
     BRIDGE_MANAGED_BY: 'home-assistant',
