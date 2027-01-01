@@ -90,7 +90,8 @@ describe('goals on accounts and spending', () => {
     expect(giving.income).toBeGreaterThan(0);
     expect(giving.goal).toBe(Math.round(giving.income / 100));
     const accounts = (await app.inject({ method: 'GET', url: `/v1/budgets/${b}/accounts`, headers: { authorization: `Bearer ${viewer}` } })).json().items as any[];
-    expect(saving).toMatchObject({ kind: 'account', name: accounts.find((a) => a.id === actual.accounts.checking).name, goal: 1_000_000, current: accounts.find((a) => a.id === actual.accounts.checking).balance });
+    // Targets use month-end, including the seeded rent and hardware purchase even before they post.
+    expect(saving).toMatchObject({ kind: 'account', name: accounts.find((a) => a.id === actual.accounts.checking).name, goal: 1_000_000, current: 520000 + 610000 - 185000 - 12834 });
 
     const moved = await call('PUT', `/targets/${limit.body.id}`, '/targets/{id}', owner, { kind: 'spend-under', categoryId: Food, amount: 10000 });
     expect(moved.body.amount).toBe(10000);
