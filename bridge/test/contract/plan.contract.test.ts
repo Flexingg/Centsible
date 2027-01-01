@@ -130,6 +130,28 @@ describe('goals', () => {
     recordFixture('goals', goals);
   });
 
+  it('funds a jar from To Budget exactly once and reverses it', async () => {
+    const transfer = async (from: string, to: string, key: string) => {
+      const res = await app.inject({
+        method: 'POST', url: `/v1/budgets/${b}/months/${M}/transfers`,
+        headers: { authorization: `Bearer ${owner}`, 'idempotency-key': key },
+        payload: { from, to, amount: 2500 },
+      });
+      expect(res.statusCode).toBe(200);
+      return res.json().toBudget as number;
+    };
+    const before = (await call('GET', `/months/${M}`, '/months/{month}', viewer)).body.toBudget;
+    const assigned = (await call('GET', '/goals', '/goals', viewer)).body.items[0].budgetedThisMonth;
+    const key = randomUUID();
+    expect(await transfer('to-budget', bills(), key)).toBe(before - 2500);
+    expect(await transfer('to-budget', bills(), key)).toBe(before - 2500);
+    expect((await call('GET', '/goals', '/goals', viewer)).body.items[0]).toMatchObject({
+      balance: 2500, budgetedThisMonth: assigned + 2500, remaining: 117500,
+    });
+    expect(await transfer(bills(), 'to-budget', randomUUID())).toBe(before);
+    expect((await call('GET', '/goals', '/goals', viewer)).body.items[0].balance).toBe(0);
+  });
+
   it('replaces the goal and can remove it', async () => {
     await call('PUT', `/categories/${bills()}/goal`, '/categories/{id}/goal', owner, { kind: 'balance', target: 250050 });
     const item = (await call('GET', '/goals', '/goals', viewer)).body.items[0];

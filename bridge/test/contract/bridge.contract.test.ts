@@ -246,8 +246,11 @@ describe('budget data', () => {
       token: owner.accessToken,
     });
     const byName = Object.fromEntries((res.body as { items: { name: string }[] }).items.map((a) => [a.name, a]));
-    expect(byName['Joint Checking']).toMatchObject({ balance: 520000 + 610000 - 185000 - 12834, offBudget: false });
-    expect(byName['Visa']).toMatchObject({ balance: -4523 - 1650 });
+    // getAccountBalance stops at today. Early in the month some seeded purchases are still in the future.
+    const today = new Date().getDate();
+    const posted = (day: number, amount: number) => day <= today ? amount : 0;
+    expect(byName['Joint Checking']).toMatchObject({ balance: 520000 + 610000 - posted(2, 185000) - posted(5, 12834), offBudget: false });
+    expect(byName['Visa']).toMatchObject({ balance: posted(3, -4523) + posted(6, -1650) });
     expect(byName['Brokerage']).toMatchObject({ balance: 1250000, offBudget: true });
     recordFixture('accounts', res.body);
   });

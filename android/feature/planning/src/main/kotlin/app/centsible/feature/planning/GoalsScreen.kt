@@ -86,6 +86,10 @@ fun GoalsRoute(onBack: () -> Unit, viewModel: GoalsViewModel = hiltViewModel()) 
         state,
         GoalsActions(
             back = onBack,
+            openJar = viewModel::openJar,
+            closeJar = viewModel::closeJar,
+            compact = viewModel::compact,
+            fund = viewModel::fund,
             retry = { viewModel.refresh() },
             edit = viewModel::edit,
             save = { c, g -> viewModel.save(c, g) },
@@ -100,6 +104,10 @@ fun GoalsRoute(onBack: () -> Unit, viewModel: GoalsViewModel = hiltViewModel()) 
 }
 
 data class GoalsActions(
+    val openJar: (Goal) -> Unit = {},
+    val closeJar: () -> Unit = {},
+    val compact: (Boolean) -> Unit = {},
+    val fund: (JarSource, app.centsible.core.model.Money, String?, Boolean) -> Unit = { _, _, _, _ -> },
     val back: () -> Unit = {},
     val retry: () -> Unit = {},
     val edit: (GoalEditor?) -> Unit = {},
@@ -123,7 +131,12 @@ fun GoalsScreen(state: GoalsUiState, actions: GoalsActions) {
         topBar = {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = actions.back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
-                Text("Goals", style = MaterialTheme.typography.headlineSmall)
+                Text("Goals", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                if ((state.goals as? Loadable.Ready)?.value?.isNotEmpty() == true) {
+                    TextButton(onClick = { actions.compact(!state.compact) }) {
+                        Text(if (state.compact) "Show jars" else "Compact view")
+                    }
+                }
             }
         },
         floatingActionButton = {
@@ -157,7 +170,7 @@ fun GoalsScreen(state: GoalsUiState, actions: GoalsActions) {
                     val spending = state.targets - saving.toSet()
                     if (g.value.isNotEmpty() || saving.isNotEmpty()) item { StatLabel("Saving", Modifier.padding(start = 4.dp, top = 4.dp)) }
                     items(g.value, key = { it.categoryId.raw }) { goal ->
-                        GoalCard(goal, onClick = if (state.canEdit) ({ actions.edit(GoalEditor(goal, GoalCategory(goal.categoryId, goal.name, goal.groupName))) }) else null)
+                        GoalCard(goal, state.compact) { actions.openJar(goal) }
                     }
                     items(saving, key = { it.id }) { t ->
                         TargetCard(t, onClick = if (state.canEdit) ({ actions.editTarget(TargetEditor(t.kind, t)) }) else null)
@@ -170,6 +183,7 @@ fun GoalsScreen(state: GoalsUiState, actions: GoalsActions) {
             }
         }
     }
+    state.jar?.let { androidx.compose.runtime.key(it.goal.categoryId) { JarSheet(it, state, actions) } }
     state.editor?.let { GoalSheet(it, state, actions) }
     if (state.choosing) {
         GoalKindSheet(
@@ -215,11 +229,12 @@ private fun GoalsSummary(goals: List<Goal>) {
 }
 
 @Composable
-private fun GoalCard(goal: Goal, onClick: (() -> Unit)?) {
+private fun GoalCard(goal: Goal, compact: Boolean, onClick: (() -> Unit)?) {
     val colors = CentsibleTheme.colors
     CentsibleCard(onClick = onClick, contentPadding = PaddingValues(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ProgressRing(goal.progress, 52.dp, 6.dp, color = if (goal.status == Goal.Status.Reached) colors.positive else colors.accent)
+            if (!compact) SavingsJar(goal.progress, 58.dp, jarTint(goal))
+            else ProgressRing(goal.progress, 52.dp, 6.dp, color = if (goal.status == Goal.Status.Reached) colors.positive else colors.accent)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(goal.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

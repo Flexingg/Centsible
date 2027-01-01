@@ -94,6 +94,11 @@ class BudgetSummaryWidget @Inject constructor() : DashboardWidget {
                 style = MaterialTheme.typography.labelLarge,
                 color = if (month.toBudget.isNegative) colors.negative else colors.positive,
             )
+            if (month.toBudget.minor > 0) {
+                androidx.compose.material3.TextButton(onClick = { context.navigate(Destination.Goals) }) {
+                    Text("Fill savings jars")
+                }
+            }
             // Envelopes that need attention: overspent first, then nearly empty.
             val watch = month.expenseGroups.flatMap { it.categories }
                 .filter { !it.hidden && it.budgeted.minor > 0 && (it.isOverspent || it.progress >= 0.85f) && !it.balance.isZero }

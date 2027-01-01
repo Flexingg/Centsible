@@ -498,6 +498,7 @@ private fun NavHostController.go(d: Destination) = when (d) {
     Destination.Accounts -> goToTab(Tab.Accounts.route)
     Destination.Transactions -> goToTab(Tab.Transactions.route)
     Destination.Budget -> goToTab(Tab.Budget.route)
+    Destination.Goals -> navigate(Routes.GOALS)
     Destination.Settings -> navigate(Routes.SETTINGS)
     Destination.Recurring -> navigate(Routes.RECURRING)
     Destination.Reports -> navigate(Routes.REPORTS)

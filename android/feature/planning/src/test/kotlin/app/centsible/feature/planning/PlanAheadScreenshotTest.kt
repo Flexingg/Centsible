@@ -2,6 +2,10 @@ package app.centsible.feature.planning
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import app.centsible.core.designsystem.component.Loadable
 import app.centsible.core.designsystem.theme.CentsibleTheme
 import app.centsible.core.model.AccountId
@@ -42,6 +46,78 @@ class PlanAheadScreenshotTest {
         goal("c-couch", "Couch", Goal.Kind.Balance, 200_000, 20_000, null, null, 0, null, Goal.Status.Stalled),
     )
     private val categories = listOf(GoalCategory(CategoryId("c-gifts"), "Gifts", "Savings"))
+
+    @Test fun jar_contribution_requires_confirmation() {
+        val source = JarSource(null, "To Budget", Money(32000))
+        val jar = JarState(app.centsible.core.model.BudgetId("test"), goals[1], YearMonth("2026-09"), listOf(source))
+        var contribution: Money? = null
+        compose.setContent {
+            CentsibleTheme(darkTheme = false) {
+                GoalsScreen(GoalsUiState(Loadable.Ready(goals), canEdit = true, jar = jar),
+                    GoalsActions(fund = { from, amount, stamp, undo ->
+                        check(from == source && stamp == null && !undo)
+                        contribution = amount
+                    }))
+            }
+        }
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/jar.png")
+        compose.onNodeWithText("$25").performClick()
+        compose.runOnIdle { check(contribution == null) }
+        compose.onNodeWithText("Set aside $25.00").performScrollTo().performClick()
+        compose.runOnIdle { check(contribution == Money(2500)) }
+    }
+
+    @Test fun jar_envelope_prefills_without_spending() {
+        val source = JarSource(null, "To Budget", Money(32000))
+        val jar = JarState(app.centsible.core.model.BudgetId("test"), goals[1], YearMonth("2026-09"), listOf(source))
+        var submission: String? = null
+        compose.setContent {
+            CentsibleTheme(darkTheme = false) {
+                GoalsScreen(GoalsUiState(Loadable.Ready(goals), canEdit = true, jar = jar),
+                    GoalsActions(fund = { _, amount, stamp, _ ->
+                        check(amount == Money(100))
+                        submission = stamp
+                    }))
+            }
+        }
+        compose.onNodeWithText("Savings challenges").performScrollTo().performClick()
+        compose.onNodeWithText("100 envelopes · 0 filled").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Envelope 1").performScrollTo().performClick()
+        compose.runOnIdle { check(submission == null) }
+        compose.onNodeWithText("Set aside $1.00").performScrollTo().performClick()
+        compose.runOnIdle { check(submission == "Envelope 1") }
+    }
+
+    @Test fun jar_undo_after_reaching_goal() {
+        val source = JarSource(null, "To Budget", Money(1500))
+        val goal = goals[2]
+        val receipt = JarReceipt(source, Money(1500), goal.balance - Money(1500), goal.balance, null)
+        val jar = JarState(app.centsible.core.model.BudgetId("test"), goal, YearMonth("2026-09"), receipt = receipt)
+        var undone = false
+        compose.setContent {
+            CentsibleTheme(darkTheme = true) {
+                GoalsScreen(GoalsUiState(Loadable.Ready(goals), canEdit = true, jar = jar),
+                    GoalsActions(fund = { from, amount, _, undo ->
+                        undone = undo && from == source && amount == receipt.amount
+                    }))
+            }
+        }
+        compose.onNodeWithText("Undo").performScrollTo().performClick()
+        compose.runOnIdle { check(undone) }
+    }
+
+    @Test fun jar_view_only() {
+        val jar = JarState(app.centsible.core.model.BudgetId("test"), goals[0], YearMonth("2026-09"))
+        compose.setContent {
+            CentsibleTheme(darkTheme = true) {
+                GoalsScreen(GoalsUiState(Loadable.Ready(goals), jar = jar), GoalsActions())
+            }
+        }
+        compose.onNodeWithText("View only").assertExists()
+        compose.onNodeWithText("Set aside").assertDoesNotExist()
+        compose.onNodeWithText("Edit").assertDoesNotExist()
+    }
 
     @Test fun goals_list() {
         compose.setContent { CentsibleTheme(darkTheme = false) { GoalsScreen(GoalsUiState(Loadable.Ready(goals), categories, canEdit = true), GoalsActions()) } }
