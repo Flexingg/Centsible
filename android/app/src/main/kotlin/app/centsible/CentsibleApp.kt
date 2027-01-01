@@ -264,6 +264,9 @@ private fun MainScaffold(
             composable(Tab.Transactions.route) {
                 TransactionsRoute(onOpen = { nav.navigate(Routes.transaction(it)) }, onOpenReview = { nav.navigate(Routes.REVIEW) }, onAdd = { nav.navigate(Routes.transaction(null)) })
             }
+            composable("jar-use") {
+                BudgetRoute(onManageCategories = { nav.navigate(Routes.CATEGORIES) }, jarOnly = true, startWithdrawal = true, onJarBack = { nav.popBackStack() })
+            }
             composable("shared-jar") {
                 BudgetRoute(onManageCategories = { nav.navigate(Routes.CATEGORIES) }, jarOnly = true, onJarBack = { nav.popBackStack() })
             }
@@ -474,6 +477,8 @@ private fun NavHostController.open(link: app.centsible.core.domain.AppLink) {
             LinkScreen.Transactions -> go(Destination.Transactions)
             LinkScreen.Accounts -> go(Destination.Accounts)
             LinkScreen.Budget -> go(Destination.Budget)
+            LinkScreen.Jar -> go(Destination.SharedJar)
+            LinkScreen.UseJar -> go(Destination.UseJar)
             LinkScreen.NetWorth -> go(Destination.NetWorth)
             LinkScreen.Recurring -> go(Destination.Recurring)
             LinkScreen.Trends -> go(Destination.Trends)
@@ -502,6 +507,7 @@ private fun NavHostController.go(d: Destination) = when (d) {
     Destination.Transactions -> goToTab(Tab.Transactions.route)
     Destination.Budget -> goToTab(Tab.Budget.route)
     Destination.SharedJar -> navigate("shared-jar")
+    Destination.UseJar -> navigate("jar-use")
     Destination.Settings -> navigate(Routes.SETTINGS)
     Destination.Recurring -> navigate(Routes.RECURRING)
     Destination.Reports -> navigate(Routes.REPORTS)

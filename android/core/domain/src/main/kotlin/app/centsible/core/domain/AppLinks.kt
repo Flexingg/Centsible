@@ -10,6 +10,8 @@ sealed interface AppLink {
         Transactions("transactions"),
         Accounts("accounts"),
         Budget("budget"),
+        Jar("jar"),
+        UseJar("jar-use"),
         NetWorth("net-worth"),
         Recurring("recurring"),
         Trends("trends"),

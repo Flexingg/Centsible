@@ -16,6 +16,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -66,6 +73,80 @@ class NetWorthWidget @Inject constructor() : DashboardWidget {
     }
 }
 
+class JarWidget @Inject constructor() : DashboardWidget {
+    override val id = "core.savings-jar"
+    override val title = "Savings jar"
+    override val order = 210
+    override val requires = setOf(Feature.BudgetEnvelope)
+
+    @Composable
+    override fun Content(context: DashboardContext) {
+        val month = context.month ?: return
+        if (month.sharedJar == null) return
+        val balance = month.jarCategory?.balance
+        val writable = context.member?.role?.canWrite == true
+        if (balance == null && !writable) return
+        val colors = CentsibleTheme.colors
+        SectionCard(title, action = if (balance == null) "Set up" else "Open", onAction = { context.navigate(Destination.SharedJar) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SavingsJar(jarFill(balance ?: app.centsible.core.model.Money.Zero), 92.dp, colors.accent)
+                Spacer(Modifier.width(12.dp))
+                androidx.compose.foundation.layout.Column {
+                    if (balance == null) {
+                        Text("Skipped a purchase? Save that amount from To Budget for later.")
+                    } else {
+                        MoneyText(balance, style = MaterialTheme.typography.headlineMedium, animate = true)
+                        Text("To Budget · ${MoneyFormat.format(month.toBudget)}", color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (balance != null && writable) {
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.Button({ context.navigate(Destination.SharedJar) }, Modifier.weight(1f)) { Text("Save money") }
+                    androidx.compose.material3.OutlinedButton({ context.navigate(Destination.UseJar) }, Modifier.weight(1f)) { Text("Use money") }
+                }
+            }
+        }
+    }
+}
+
+class JarActivityWidget @Inject constructor() : DashboardWidget {
+    override val id = "core.jar-activity"
+    override val title = "Jar activity"
+    override val order = 220
+    override val requires = setOf(Feature.BudgetEnvelope)
+
+    @Composable
+    override fun Content(context: DashboardContext) {
+        val month = context.month ?: return
+        if (month.jarCategory == null) return
+        val entries = month.sharedJar?.entries.orEmpty()
+        val colors = CentsibleTheme.colors
+        var expanded by rememberSaveable(month.month.raw) { mutableStateOf(false) }
+        val action = when {
+            entries.size <= 3 -> null
+            expanded -> "Show less"
+            else -> "View all"
+        }
+        SectionCard(title, action = action, onAction = { expanded = !expanded }) {
+            if (entries.isEmpty()) Text("Your first deposit will appear here.", color = colors.textSecondary)
+            val dates = DateTimeFormatter.ofPattern("MMM d, yyyy").withZone(ZoneId.systemDefault())
+            (if (expanded) entries else entries.take(3)).forEach { entry ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(if (entry.amount.isNegative) "To ${entry.destination}" else entry.note.ifBlank { "From To Budget" }, maxLines = 2)
+                        val date = runCatching { dates.format(Instant.parse(entry.date)) }.getOrDefault(entry.date.take(10))
+                        Text(date, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                    }
+                    Text(MoneyFormat.format(entry.amount, signed = true),
+                        color = if (entry.amount.isNegative) colors.textPrimary else colors.positive)
+                }
+            }
+        }
+    }
+}
+
 class BudgetSummaryWidget @Inject constructor() : DashboardWidget {
     override val id = "core.budget-summary"
     override val title = "Budget this month"
@@ -97,14 +178,6 @@ class BudgetSummaryWidget @Inject constructor() : DashboardWidget {
                 style = MaterialTheme.typography.labelLarge,
                 color = if (month.toBudget.isNegative) colors.negative else colors.positive,
             )
-            if (month.sharedJar != null) {
-                androidx.compose.material3.TextButton(onClick = { context.navigate(Destination.SharedJar) }) {
-                    val jar = month.jarCategory
-                    SavingsJar(jarFill(jar?.balance ?: app.centsible.core.model.Money.Zero), 38.dp, colors.accent)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (jar == null) "Set up savings jar" else "Savings jar · ${MoneyFormat.format(jar.balance)}")
-                }
-            }
             // Envelopes that need attention: overspent first, then nearly empty.
             val watch = month.expenseGroups.flatMap { it.categories }
                 .filter { !it.hidden && it.budgeted.minor > 0 && (it.isOverspent || it.progress >= 0.85f) && !it.balance.isZero }
@@ -173,6 +246,8 @@ abstract class CoreWidgetsModule {
     @Binds @IntoSet abstract fun review(w: ReviewWidget): DashboardWidget
     @Binds @IntoSet abstract fun customCharts(w: CustomChartsDashboardWidget): DashboardWidget
     @Binds @IntoSet abstract fun netWorth(w: NetWorthWidget): DashboardWidget
+    @Binds @IntoSet abstract fun jar(w: JarWidget): DashboardWidget
+    @Binds @IntoSet abstract fun jarActivity(w: JarActivityWidget): DashboardWidget
     @Binds @IntoSet abstract fun budget(w: BudgetSummaryWidget): DashboardWidget
     @Binds @IntoSet abstract fun recent(w: RecentTransactionsWidget): DashboardWidget
 }

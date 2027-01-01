@@ -1,5 +1,6 @@
 package app.centsible.core.domain
 
+import app.centsible.core.model.jarCategory
 import app.centsible.core.model.BudgetMonth
 import app.centsible.core.model.BudgetType
 import app.centsible.core.model.Money
@@ -39,6 +40,8 @@ data class Glanceable(
     val sankey: app.centsible.core.model.SankeyGraph? = null,
     /** The budget's currency (ISO 4217, like "USD"), as its preferences say; null on a copy saved before it was kept. */
     val currency: String? = null,
+    val jarBalance: Money? = null,
+    val jarSupported: Boolean = false,
 ) {
     data class Bill(val title: String, val amount: Money, val date: String, val whenText: String)
 
@@ -130,6 +133,8 @@ data class Glanceable(
             month = monthLabel,
             envelope = month.budgetType != BudgetType.Tracking,
             toBudget = month.toBudget,
+            jarBalance = month.jarCategory?.balance,
+            jarSupported = month.sharedJar != null,
             spent = month.totalSpent.abs(),
             budgeted = month.totalBudgeted,
             reviewCount = reviewCount,

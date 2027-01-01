@@ -72,6 +72,7 @@ internal fun SharedJarSheet(
     initialTarget: CategoryId?,
     submit: (JarCommand) -> Unit,
     onClose: () -> Unit,
+    startWithdrawal: Boolean = false,
 ) {
     val colors = CentsibleTheme.colors
     val jar = month.jarCategory
@@ -89,7 +90,7 @@ internal fun SharedJarSheet(
     val options = groups.flatMap { g -> g.categories.filter { !it.hidden && it.id != shared?.categoryId }.map { it to g.name } }
         .sortedBy { !it.first.isOverspent }
     var group by remember { mutableStateOf<CategoryGroupId?>(null) }
-    var deposit by remember { mutableStateOf(initialTarget == null) }
+    var deposit by remember { mutableStateOf(initialTarget == null && !startWithdrawal) }
     var targetId by remember { mutableStateOf(initialTarget) }
     val target = options.find { it.first.id == targetId }
     var input by remember { mutableStateOf(if (deposit) "" else target?.first?.balance?.takeIf { it.isNegative }?.let { MoneyInput.toInput(it.abs()) }.orEmpty()) }

@@ -69,12 +69,14 @@ fun BudgetRoute(
     onOpenTransactions: (app.centsible.core.extensions.Destination.TransactionsFor) -> Unit = {},
     onOpenAutomations: (app.centsible.core.model.CategoryId?, app.centsible.core.model.YearMonth) -> Unit = { _, _ -> },
     jarOnly: Boolean = false,
+    startWithdrawal: Boolean = false,
     onJarBack: () -> Unit = {},
     viewModel: BudgetViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     BudgetScreen(
         jarOnly = jarOnly,
+        startWithdrawal = startWithdrawal,
         onJarBack = onJarBack,
         onJarChange = viewModel::changeJar,
         clearJar = viewModel::clearJarMessage,
@@ -123,6 +125,7 @@ fun BudgetScreen(
     onHold: (Money?) -> Unit = {},
     plan: BudgetPlanActions = BudgetPlanActions(),
     jarOnly: Boolean = false,
+    startWithdrawal: Boolean = false,
     onJarBack: () -> Unit = {},
     onJarChange: (app.centsible.core.model.JarCommand) -> Unit = {},
     clearJar: () -> Unit = {},
@@ -137,7 +140,7 @@ fun BudgetScreen(
         jarOpen = true
     }
     if (jarOpen && dataMonth != null) {
-        SharedJarSheet(dataMonth, state, destination, onJarChange, onClose = {
+        SharedJarSheet(dataMonth, state, destination, onJarChange, startWithdrawal = startWithdrawal, onClose = {
             if (!state.saving) {
                 clearJar()
                 jarOpen = false

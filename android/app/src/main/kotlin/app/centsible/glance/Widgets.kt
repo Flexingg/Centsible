@@ -1,6 +1,9 @@
 package app.centsible.glance
 
 import android.content.Context
+import app.centsible.core.designsystem.component.jarBitmap
+import app.centsible.core.designsystem.component.jarFill
+import app.centsible.core.model.Money
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.Composable
@@ -99,6 +102,80 @@ class BudgetWidgetReceiver : GlanceAppWidgetReceiver() {
         super.onEnabled(context)
         GlanceRefresher.schedule(context)
         GlanceRefresher.refreshSoon(context)
+    }
+}
+
+class JarWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Responsive(setOf(SMALL, WIDE))
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val deps = context.glanceDeps()
+        val data = deps.store().read()
+        val initialTheme = runCatching { deps.widgetSettings().widgetTheme.first() }.getOrDefault(WidgetTheme.Classic)
+        provideContent {
+            val theme by deps.widgetSettings().widgetTheme.collectAsState(initial = initialTheme)
+            GlanceTheme { JarContent(context, data, theme) }
+        }
+    }
+}
+
+class JarWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = JarWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        GlanceRefresher.schedule(context)
+        GlanceRefresher.refreshSoon(context)
+    }
+}
+
+@Composable
+internal fun JarContent(context: Context, data: Glanceable?, theme: WidgetTheme = WidgetTheme.Classic) {
+    val expressive = theme == WidgetTheme.MaterialExpressive
+    if (data == null || data.locked) {
+        if (expressive) ExpressivePlaceholder(context, data) else Placeholder(context, data)
+        return
+    }
+    val wide = LocalSize.current.width >= WIDE.width
+    val balance = data.jarBalance
+    val ready = data.envelope && data.jarSupported
+    val ink = if (expressive) GlanceTheme.colors.onSurface else CG.textPrimary
+    val accent = if (expressive) GlanceTheme.colors.primary else CG.accent
+    val side = if (wide) 76 else 46
+    val art = jarBitmap(jarFill(balance ?: Money.Zero), accent.getColor(context),
+        (side * context.resources.displayMetrics.density).toInt())
+    Column(
+        GlanceModifier.fillMaxSize().cornerRadius(24.dp)
+            .background(if (expressive) GlanceTheme.colors.widgetBackground else CG.card)
+            .padding(8.dp).clickable(actionStartActivity(openIntent(context, if (ready) "jar" else "budget"))),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (wide) {
+                Image(ImageProvider(art), null, GlanceModifier.size(side.dp))
+                Spacer(GlanceModifier.width(8.dp))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Savings jar", style = TextStyle(color = ink, fontSize = 12.sp), maxLines = 1)
+                if (!wide) Image(ImageProvider(art), null, GlanceModifier.size(side.dp))
+                if (balance == null || !ready) {
+                    Text(if (ready) "Set up jar" else "Open budget", style = TextStyle(color = ink, fontSize = 13.sp))
+                } else {
+                    val amount = MoneyFormat.format(balance)
+                    Text(if (!wide && amount.length > 9) MoneyFormat.compact(balance) else amount,
+                        style = TextStyle(color = ink, fontSize = if (wide) 20.sp else 15.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+                    if (wide) {
+                        Text("To Budget · ${MoneyFormat.format(data.toBudget)}", style = TextStyle(color = ink, fontSize = 11.sp), maxLines = 1)
+                        Spacer(GlanceModifier.height(3.dp))
+                        Row {
+                            Chip(context, "Save", "jar")
+                            Spacer(GlanceModifier.width(6.dp))
+                            Chip(context, "Use", "jar-use")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

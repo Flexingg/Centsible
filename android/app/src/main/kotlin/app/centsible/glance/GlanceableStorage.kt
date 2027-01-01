@@ -56,6 +56,8 @@ class PrefsGlanceableStore @Inject constructor(@ApplicationContext context: Cont
             .put("month", g.month)
             .put("envelope", g.envelope)
             .put("toBudget", g.toBudget.minor)
+            .put("jarBalance", g.jarBalance?.minor ?: JSONObject.NULL)
+            .put("jarSupported", g.jarSupported)
             .put("spent", g.spent.minor)
             .put("budgeted", g.budgeted.minor)
             .put("reviewCount", g.reviewCount)
@@ -86,6 +88,8 @@ class PrefsGlanceableStore @Inject constructor(@ApplicationContext context: Cont
                 month = o.getString("month"),
                 envelope = o.getBoolean("envelope"),
                 toBudget = Money(o.getLong("toBudget")),
+                jarBalance = if (o.isNull("jarBalance")) null else Money(o.getLong("jarBalance")),
+                jarSupported = o.optBoolean("jarSupported"),
                 spent = Money(o.getLong("spent")),
                 budgeted = Money(o.getLong("budgeted")),
                 reviewCount = o.getInt("reviewCount"),

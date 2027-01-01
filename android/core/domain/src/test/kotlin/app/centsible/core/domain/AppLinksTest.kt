@@ -7,6 +7,8 @@ import org.junit.Test
 class AppLinksTest {
     @Test
     fun `opens named screens`() {
+        assertEquals(AppLink.To(AppLink.Screen.Jar), AppLinks.parse("centsible://open/jar"))
+        assertEquals(AppLink.To(AppLink.Screen.UseJar), AppLinks.parse("centsible://open/jar-use"))
         assertEquals(AppLink.To(AppLink.Screen.Review), AppLinks.parse("centsible://open/review"))
         assertEquals(AppLink.To(AppLink.Screen.BankSync), AppLinks.parse(" centsible://open/bank-sync/ "))
         assertEquals(AppLink.To(AppLink.Screen.Plaid), AppLinks.parse("centsible://open/plaid"))

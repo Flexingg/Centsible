@@ -28,13 +28,20 @@ class SharedJarTest {
     }
     private val commands = mutableListOf<JarCommand>()
 
-    private fun render(data: BudgetMonth = month, target: CategoryId? = null, write: Boolean = true) {
+    private fun render(data: BudgetMonth = month, target: CategoryId? = null, write: Boolean = true, withdrawal: Boolean = false) {
         compose.setContent {
             CentsibleTheme(darkTheme = target != null) {
                 SharedJarSheet(data, BudgetUiState(month = data.month, data = Loadable.Ready(data), canEdit = write,
-                    canMoveMoney = write), target, { commands.add(it) }, {})
+                    canMoveMoney = write), target, { commands.add(it) }, {}, startWithdrawal = withdrawal)
             }
         }
+    }
+
+    @Test fun widget_withdrawal_needs_amount_category_and_confirmation() {
+        render(withdrawal = true)
+        compose.onNodeWithText("Choose a category", substring = true).assertExists()
+        compose.onNodeWithText("Review withdrawal").assertIsNotEnabled()
+        assertTrue(commands.isEmpty())
     }
 
     @Test fun skipped_coffee_requires_a_separate_confirmation() {

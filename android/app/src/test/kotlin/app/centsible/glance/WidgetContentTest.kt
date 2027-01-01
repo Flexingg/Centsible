@@ -15,8 +15,57 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class WidgetContentTest {
     private val context get() = RuntimeEnvironment.getApplication()
+
+    @Test fun jarActions() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        setAppWidgetSize(DpSize(260.dp, 120.dp))
+        provideComposable { JarContent(context, data.copy(jarSupported = true, jarBalance = Money(625))) }
+        onNode(hasTextEqualTo("$6.25")).assertExists()
+        onNode(hasTextEqualTo("Save")).assertExists()
+        onNode(hasTextEqualTo("Use")).assertExists()
+    }
+
+    @Test fun expressiveJar() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        setAppWidgetSize(DpSize(260.dp, 120.dp))
+        provideComposable { androidx.glance.GlanceTheme {
+            JarContent(context, data.copy(jarSupported = true, jarBalance = Money(625)), app.centsible.core.domain.WidgetTheme.MaterialExpressive)
+        } }
+        onNode(hasTextEqualTo("$6.25")).assertExists()
+    }
+
+    @Test fun compactJar() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        setAppWidgetSize(DpSize(110.dp, 110.dp))
+        provideComposable { JarContent(context, data.copy(jarSupported = true, jarBalance = Money.Zero)) }
+        onNode(hasTextEqualTo("$0.00")).assertExists()
+        onNode(hasTextEqualTo("Use")).assertDoesNotExist()
+    }
+
+    @Test fun unconfiguredJar() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        provideComposable { JarContent(context, data.copy(jarSupported = true)) }
+        onNode(hasTextEqualTo("Set up jar")).assertExists()
+        onNode(hasTextEqualTo("Use")).assertDoesNotExist()
+    }
+
+    @Test fun jarCache() = kotlinx.coroutines.runBlocking {
+        val store = PrefsGlanceableStore(context)
+        store.write(data.copy(jarSupported = true, jarBalance = Money(625)))
+        org.junit.Assert.assertEquals(Money(625), store.read()?.jarBalance)
+        store.write(null)
+        org.junit.Assert.assertNull(store.read())
+    }
+
+    @Test fun lockedJar() = runGlanceAppWidgetUnitTest {
+        setContext(context)
+        provideComposable { JarContent(context, data.copy(locked = true, jarSupported = true, jarBalance = Money(625))) }
+        onNode(hasText("$")).assertDoesNotExist()
+        onNode(hasText("App lock is on")).assertExists()
+    }
 
     private val data = Glanceable(
         budgetName = "Household", month = "November", envelope = true,

@@ -38,6 +38,36 @@ import org.robolectric.annotation.GraphicsMode
 class DashboardScreenshotTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun jarCards() {
+        val month = SampleHousehold.budgetMonth
+        val jar = month.expenseGroups.flatMap { it.categories }.first { it.balance.minor > 0 }
+        val history = listOf(
+            app.centsible.core.model.JarEntry("2026-11-18T12:00:00Z", app.centsible.core.model.Money(-2000), "Fun money", ""),
+            app.centsible.core.model.JarEntry("2026-11-17T12:00:00Z", app.centsible.core.model.Money(625), "", "Skipped coffee"),
+            app.centsible.core.model.JarEntry("2026-11-16T12:00:00Z", app.centsible.core.model.Money(1500), "", "Packed lunch"),
+            app.centsible.core.model.JarEntry("2026-11-15T12:00:00Z", app.centsible.core.model.Money(2500), "", "First deposit"),
+        )
+        val opened = mutableListOf<app.centsible.core.extensions.Destination>()
+        val home = context.copy(month = month.copy(sharedJar = app.centsible.core.model.SharedJar(jar.id, history)), navigate = { opened.add(it) })
+        compose.setContent {
+            CentsibleTheme(darkTheme = false) {
+                androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(16.dp)) {
+                    JarWidget().Content(home)
+                    androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.padding(6.dp))
+                    JarActivityWidget().Content(home)
+                }
+            }
+        }
+        compose.onRoot().captureRoboImage("screenshots/jar_cards.png")
+        compose.onNodeWithText("First deposit").assertDoesNotExist()
+        compose.onNodeWithText("View all").performClick()
+        compose.onNodeWithText("First deposit").assertExists()
+        compose.onNodeWithText("Show less").performClick()
+        compose.onNodeWithText("Save money").performClick()
+        compose.onNodeWithText("Use money").performClick()
+        org.junit.Assert.assertEquals(listOf(app.centsible.core.extensions.Destination.SharedJar, app.centsible.core.extensions.Destination.UseJar), opened)
+    }
+
     private val context = DashboardContext(
         budget = SampleHousehold.budget.id,
         member = Member(MemberId("m"), "Jo", Role.Owner, false, emptyList()),

@@ -19,4 +19,6 @@
     <string name="tile_add">Add transaction</string>
     <string name="tile_review">Review</string>
     <string name="tile_sync">Sync banks</string>
+    <string name="widget_jar_name">Savings jar</string>
+    <string name="widget_jar_description">See your jar balance. Expand to save from To Budget or fund a category.</string>
 </resources>

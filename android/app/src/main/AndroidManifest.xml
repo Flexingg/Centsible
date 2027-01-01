@@ -75,6 +75,12 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_budget" />
         </receiver>
+        <receiver android:name=".glance.JarWidgetReceiver" android:exported="true" android:label="@string/widget_jar_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_jar" />
+        </receiver>
         <receiver android:name=".glance.BillsWidgetReceiver" android:exported="true" android:label="@string/widget_bills_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

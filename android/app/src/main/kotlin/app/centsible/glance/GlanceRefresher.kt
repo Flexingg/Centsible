@@ -100,6 +100,7 @@ class GlanceRefresher @Inject constructor(
 
     suspend fun redraw() {
         runCatching { BudgetWidget().updateAll(context) }
+        runCatching { JarWidget().updateAll(context) }
         runCatching { BillsWidget().updateAll(context) }
         runCatching { ChartWidget().updateAll(context) }
         for (tile in listOf(ReviewTileService::class.java, SyncTileService::class.java, BudgetTileService::class.java, BudgetTile2Service::class.java)) {
