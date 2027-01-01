@@ -1,5 +1,6 @@
-package app.centsible.feature.planning
+package app.centsible.core.designsystem.component
 
+import app.centsible.core.designsystem.R
 import android.media.AudioAttributes
 import android.media.SoundPool
 import androidx.compose.animation.core.Animatable
@@ -17,10 +18,16 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.unit.Dp
 import kotlin.math.*
 
-internal val jarColors = listOf(Color(0xFFF77539), Color(0xFF20AF94), Color(0xFF8581E5), Color(0xFF389EDD))
+// No target or cap. Scale coins gently so small deposits still show up.
+fun jarFill(amount: app.centsible.core.model.Money): Float {
+    val cents = amount.minor.coerceAtLeast(0).toFloat()
+    return (cents / (cents + 10000f)).coerceAtMost(.97f)
+}
+
+val jarColors = listOf(Color(0xFFF77539), Color(0xFF20AF94), Color(0xFF8581E5), Color(0xFF389EDD))
 
 @Composable
-internal fun JarFeedback(receipt: JarReceipt?, sound: Boolean) {
+fun JarFeedback(receipt: Any?, sound: Boolean) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val pool = remember { SoundPool.Builder().setMaxStreams(1).setAudioAttributes(
@@ -40,7 +47,7 @@ internal fun JarFeedback(receipt: JarReceipt?, sound: Boolean) {
 }
 
 @Composable
-internal fun SavingsJar(progress: Float, side: Dp, tint: Color, receipt: JarReceipt? = null, celebrate: Boolean = false) {
+fun SavingsJar(progress: Float, side: Dp, tint: Color, receipt: Any? = null, celebrate: Boolean = false, outgoing: Boolean = false) {
     val drop = remember { Animatable(1f) }
     var previous by remember { mutableStateOf(receipt) }
     LaunchedEffect(receipt) {
@@ -78,10 +85,15 @@ internal fun SavingsJar(progress: Float, side: Dp, tint: Color, receipt: JarRece
                 val row = i / 6
                 val x = 38f + listOf(2,3,1,4,0,5)[i%6]*24f + (row%2)*4f
                 val y = 168f - row*19.8f + sin(i*5f)*1.5f
-                val falling = i == count-1 && t < 1f
+                val falling = !outgoing && i == count-1 && t < 1f
                 val f = (t/.42f).coerceAtMost(1f)
                 val bounce = if (t>.42f) abs(sin((t-.42f)*16f))*24f*(1f-t).pow(2) else 0f
                 if (falling) coin(100f+(x-100f)*f, 11f+(y-11f)*f*f-bounce) else coin(x,y)
+            }
+            if (outgoing && t < 1f) {
+                val lift = (t / .72f).coerceAtMost(1f)
+                val y = 168f - count / 6 * 19.8f
+                if (lift < 1f) coin(100f + 35f * sin(lift * 3.14f), y + (10f - y) * lift * lift)
             }
             drawPath(jar,glass.copy(alpha=.74f),style=Stroke(3f))
             drawRoundRect(glass,Offset(40f,13f),Size(120f,16f),CornerRadius(7f))

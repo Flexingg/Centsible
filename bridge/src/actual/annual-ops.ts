@@ -1,3 +1,4 @@
+import { sharedJar } from './shared-jar.js';
 import * as api from '@actual-app/api';
 import type { HouseholdStore } from '../auth/store.js';
 import { ApiError } from '../errors.js';
@@ -58,6 +59,8 @@ export class AnnualOps {
 
   set(budgetId: string, categoryId: string, amount: number, startMonth: number) {
     return this.host.withBudget(budgetId, 'write', async () => {
+      const jar = sharedJar(this.store, budgetId);
+      jar.exclude(categoryId);
       const cat = (await api.getCategories()).find((c) => c.id === categoryId);
       if (!cat) throw ApiError.notFound(`Category ${categoryId} not found`);
       if (cat.is_income) throw ApiError.validation('Income categories can’t have a yearly budget.');
@@ -82,8 +85,10 @@ export class AnnualOps {
 
   /** For the bank sync hook and the scheduler: inside an open budget session. */
   async applyIn(budgetId: string, month: string, only?: string[]) {
+    const jar = sharedJar(this.store, budgetId);
     const changes = [];
     for (const p of await this.plan(budgetId, month)) {
+      if (p.categoryId === jar.state.categoryId) continue;
       if (only && !only.includes(p.categoryId)) continue;
       if (p.budgeted === p.suggested) continue;
       await api.setBudgetAmount(month, p.categoryId, p.suggested);

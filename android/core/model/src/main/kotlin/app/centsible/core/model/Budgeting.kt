@@ -1,5 +1,23 @@
 package app.centsible.core.model
 
+data class SharedJar(val categoryId: CategoryId?, val entries: List<JarEntry> = emptyList())
+data class JarEntry(val date: String, val amount: Money, val destination: String, val note: String)
+
+data class JarCommand(
+    val action: Action,
+    val jarId: CategoryId? = null,
+    val groupId: CategoryGroupId? = null,
+    val categoryId: CategoryId? = null,
+    val expectedBalance: Money? = null,
+    val expectedOther: Money? = null,
+    val amount: Money? = null,
+    val note: String? = null,
+) {
+    enum class Action { Create, Deposit, Withdraw }
+}
+
+val BudgetMonth.jarCategory get() = expenseGroups.flatMap { it.categories }.find { it.id == sharedJar?.categoryId }
+
 enum class BudgetType { Envelope, Tracking, Unknown }
 
 /**
@@ -19,6 +37,7 @@ data class BudgetMonth(
     val totalSpent: Money,
     val totalBalance: Money,
     val groups: List<BudgetGroup>,
+    val sharedJar: SharedJar? = null,
 ) {
     val expenseGroups get() = groups.filter { !it.isIncome }
     val incomeGroups get() = groups.filter { it.isIncome }

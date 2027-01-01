@@ -33,6 +33,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import app.centsible.core.model.JarCommand
+import app.centsible.core.model.jarCategory
 import java.time.LocalDate
 import java.util.UUID
 
@@ -234,6 +236,22 @@ class EndToEndTest {
                 step("unlinked") { engine.accounts(budget).single { it.id == linkedId } }?.let { check("no longer synced", it.syncSource == null) { "$it" } }
             }
             step("disconnect SimpleFIN") { bankSync.disconnect() }
+        }
+
+        step("manual savings jar round trip") {
+            val at = YearMonth.of(LocalDate.now().year, LocalDate.now().monthValue)
+            val created = engine.changeJar(budget, at, JarCommand(JarCommand.Action.Create, groupId = groupId), UUID.randomUUID().toString())
+            val jar = checkNotNull(created.jarCategory)
+            val funded = engine.changeJar(budget, at, JarCommand(JarCommand.Action.Deposit, jarId = jar.id,
+                expectedBalance = jar.balance, expectedOther = created.toBudget, amount = Money(625), note = "Skipped coffee"),
+                UUID.randomUUID().toString())
+            check("manual deposit", funded.jarCategory?.balance == Money(625) && funded.toBudget == created.toBudget - Money(625))
+            val category = funded.expenseGroups.flatMap { it.categories }.first { it.id == general }
+            val moved = engine.changeJar(budget, at, JarCommand(JarCommand.Action.Withdraw, jarId = jar.id,
+                categoryId = category.id, expectedBalance = Money(625), expectedOther = category.balance, amount = Money(300)),
+                UUID.randomUUID().toString())
+            check("manual withdrawal", moved.jarCategory?.balance == Money(325) && moved.toBudget == funded.toBudget)
+            check("jar history", moved.sharedJar?.entries?.last()?.note == "Skipped coffee")
         }
 
         // Household.

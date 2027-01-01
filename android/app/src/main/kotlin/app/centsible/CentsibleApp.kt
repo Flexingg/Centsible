@@ -264,6 +264,9 @@ private fun MainScaffold(
             composable(Tab.Transactions.route) {
                 TransactionsRoute(onOpen = { nav.navigate(Routes.transaction(it)) }, onOpenReview = { nav.navigate(Routes.REVIEW) }, onAdd = { nav.navigate(Routes.transaction(null)) })
             }
+            composable("shared-jar") {
+                BudgetRoute(onManageCategories = { nav.navigate(Routes.CATEGORIES) }, jarOnly = true, onJarBack = { nav.popBackStack() })
+            }
             composable(Tab.Budget.route) { BudgetRoute(
                     onManageCategories = { nav.navigate(Routes.CATEGORIES) },
                     onOpenTransactions = { nav.go(it) },
@@ -498,7 +501,7 @@ private fun NavHostController.go(d: Destination) = when (d) {
     Destination.Accounts -> goToTab(Tab.Accounts.route)
     Destination.Transactions -> goToTab(Tab.Transactions.route)
     Destination.Budget -> goToTab(Tab.Budget.route)
-    Destination.Goals -> navigate(Routes.GOALS)
+    Destination.SharedJar -> navigate("shared-jar")
     Destination.Settings -> navigate(Routes.SETTINGS)
     Destination.Recurring -> navigate(Routes.RECURRING)
     Destination.Reports -> navigate(Routes.REPORTS)

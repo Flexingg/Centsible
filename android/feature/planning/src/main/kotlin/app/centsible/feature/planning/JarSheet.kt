@@ -1,5 +1,9 @@
 package app.centsible.feature.planning
 
+import app.centsible.core.designsystem.component.SavingsJar
+import app.centsible.core.designsystem.component.JarFeedback
+import app.centsible.core.designsystem.component.jarColors
+
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background

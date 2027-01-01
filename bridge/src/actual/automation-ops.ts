@@ -217,7 +217,7 @@ function checkAdjustment(a: AdjustmentDto | null) {
 type Source = 'ui' | 'notes' | 'none';
 
 export class AutomationOps {
-  constructor(private readonly host: ActualHost) {}
+  constructor(private readonly host: ActualHost, private readonly budgets?: import('./budget-ops.js').BudgetOps) {}
 
   /** Every category and its automations; with a month, what each would budget. */
   list(budgetId: string, month: string | null) {
@@ -260,6 +260,7 @@ export class AutomationOps {
   /** Saves the list as UI automations (the category's #template notes stop counting). */
   set(budgetId: string, categoryId: string, automations: AutomationDto[], month: string | null) {
     return this.host.withBudget(budgetId, 'write', async (lib) => {
+      this.budgets?.jar(budgetId).exclude(categoryId);
       const cat = await this.assertCategory(categoryId);
       const templates = toActual(automations);
       if (cat.is_income && templates.some((t) => t.type !== 'goal')) throw ApiError.validation('Income categories can only have a goal');
@@ -302,6 +303,8 @@ export class AutomationOps {
    */
   apply(budgetId: string, month: string, opts: { overwrite: boolean; categoryIds?: string[] }) {
     return this.host.withBudget(budgetId, 'write', async (lib) => {
+      const jar = this.budgets?.jar(budgetId);
+      for (const id of opts.categoryIds ?? []) jar?.exclude(id);
       const handler = opts.categoryIds?.length ? 'budget/apply-multiple-templates' : opts.overwrite ? 'budget/overwrite-goal-template' : 'budget/apply-goal-template';
       const args = opts.categoryIds?.length ? { month, categoryIds: opts.categoryIds } : { month };
       const r = await this.host.internal<{ type?: string; message?: string; pre?: string } | null>('budget.automations', lib, handler, args);

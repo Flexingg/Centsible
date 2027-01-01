@@ -1,3 +1,4 @@
+import { sharedJar } from './shared-jar.js';
 import * as api from '@actual-app/api';
 import { ApiError } from '../errors.js';
 import { toAccount, toCategory, toCategoryGroup } from '../mappers/index.js';
@@ -88,6 +89,7 @@ export class StructureOps {
    */
   updateCategory(budgetId: string, id: string, patch: { name?: string; hidden?: boolean; groupId?: string; parentId?: string | null }) {
     return this.host.withBudget(budgetId, 'write', async () => {
+      if (this.store) sharedJar(this.store, budgetId).exclude(id);
       await this.category(id, budgetId);
       const fields: Record<string, unknown> = {};
       if (patch.name !== undefined) fields.name = patch.name.trim();
@@ -123,7 +125,9 @@ export class StructureOps {
 
   deleteCategory(budgetId: string, id: string, transferCategoryId?: string) {
     return this.host.withBudget(budgetId, 'write', async () => {
+      if (this.store) sharedJar(this.store, budgetId).exclude(id);
       await this.category(id, budgetId);
+      if (this.store) sharedJar(this.store, budgetId).exclude(transferCategoryId);
       if (transferCategoryId === id) throw ApiError.validation('Pick a different category to move transactions to');
       const before = (await this.allCategories()) as TreeCategory[];
       await api.deleteCategory(id, transferCategoryId);
@@ -141,7 +145,8 @@ export class StructureOps {
 
   updateGroup(budgetId: string, id: string, patch: { name?: string; hidden?: boolean }) {
     return this.host.withBudget(budgetId, 'write', async () => {
-      await this.group(id, budgetId);
+      const group = await this.group(id, budgetId);
+      if (patch.hidden && this.store) for (const c of group.categories) sharedJar(this.store, budgetId).exclude(c.id);
       const fields: Record<string, unknown> = {};
       if (patch.name !== undefined) fields.name = patch.name.trim();
       if (patch.hidden !== undefined) fields.hidden = patch.hidden;
@@ -153,6 +158,8 @@ export class StructureOps {
   deleteGroup(budgetId: string, id: string, transferCategoryId?: string) {
     return this.host.withBudget(budgetId, 'write', async () => {
       const group = await this.group(id, budgetId);
+      if (this.store) for (const c of group.categories) sharedJar(this.store, budgetId).exclude(c.id);
+      if (this.store) sharedJar(this.store, budgetId).exclude(transferCategoryId);
       if (group.isIncome) throw ApiError.validation("The income group can't be deleted");
       await api.deleteCategoryGroup(id, transferCategoryId);
     });

@@ -115,6 +115,11 @@ internal fun BudgetMonthDto.toModel() = BudgetMonth(
         "tracking" -> BudgetType.Tracking
         else -> BudgetType.Unknown
     },
+    sharedJar = sharedJar?.let { jar ->
+        app.centsible.core.model.SharedJar(jar.categoryId?.let(::CategoryId), jar.entries.map {
+            app.centsible.core.model.JarEntry(it.date, Money(it.amount), it.destination, it.note)
+        })
+    },
     toBudget = Money(toBudget),
     incomeAvailable = Money(incomeAvailable),
     lastMonthOverspent = Money(lastMonthOverspent),

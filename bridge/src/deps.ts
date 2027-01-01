@@ -40,7 +40,7 @@ type Logger = { info: (o: unknown, m?: string) => void; warn: (o: unknown, m?: s
 /** Everything the HTTP layer needs, wired once (main.ts and the tests share it). */
 export function createDeps(config: BridgeConfig, store: HouseholdStore, host: ActualHost, setup: SetupService, log: Logger): Deps {
   const jobs = new JobStore();
-  const budgetOps = new BudgetOps(host);
+  const budgetOps = new BudgetOps(host, store);
   const keys = new SimpleFinKeyFile(config.dataDir, config.actualDataDir);
   const bankSync = new BankSyncOps(host, store, keys);
   // Teller closed its API in 2026: drop its leftover secrets (Plaid replaced it).
@@ -79,7 +79,7 @@ export function createDeps(config: BridgeConfig, store: HouseholdStore, host: Ac
     plan: new PlanOps(host, budgetOps, offBooks),
     offBooks,
     insights: new InsightsOps(host, store),
-    transactions: new TransactionOps(host, categoryTree),
+    transactions: new TransactionOps(host, categoryTree, budgetOps),
     review: new ReviewOps(host, store),
     budgetSwitch: new BudgetSwitchOps(host, store),
     transfers,
@@ -88,10 +88,10 @@ export function createDeps(config: BridgeConfig, store: HouseholdStore, host: Ac
     mortgages,
     income: new IncomeOps(host, store, offBooks),
     annual,
-    automations: new AutomationOps(host),
+    automations: new AutomationOps(host, budgetOps),
     ruleTools: new RuleTools(host),
     structure: new StructureOps(host, store, categoryTree),
-    planning: new PlanningOps(host),
+    planning: new PlanningOps(host, budgetOps),
     accountOps: new AccountOps(host),
     reports: new ReportOps(host, offBooks, categoryTree),
   };

@@ -1,5 +1,7 @@
 package app.centsible.feature.planning
 
+import app.centsible.core.designsystem.component.SavingsJar
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -132,7 +134,7 @@ fun GoalsScreen(state: GoalsUiState, actions: GoalsActions) {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = actions.back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
                 Text("Goals", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                if ((state.goals as? Loadable.Ready)?.value?.isNotEmpty() == true) {
+                if (state.shared?.categoryId == null && (state.goals as? Loadable.Ready)?.value?.isNotEmpty() == true) {
                     TextButton(onClick = { actions.compact(!state.compact) }) {
                         Text(if (state.compact) "Show jars" else "Compact view")
                     }
@@ -170,7 +172,10 @@ fun GoalsScreen(state: GoalsUiState, actions: GoalsActions) {
                     val spending = state.targets - saving.toSet()
                     if (g.value.isNotEmpty() || saving.isNotEmpty()) item { StatLabel("Saving", Modifier.padding(start = 4.dp, top = 4.dp)) }
                     items(g.value, key = { it.categoryId.raw }) { goal ->
-                        GoalCard(goal, state.compact) { actions.openJar(goal) }
+                        GoalCard(goal, state.compact || state.shared?.categoryId != null) {
+                            if (state.shared?.categoryId == null) actions.openJar(goal)
+                            else if (state.canEdit) actions.edit(GoalEditor(goal, GoalCategory(goal.categoryId, goal.name, goal.groupName)))
+                        }
                     }
                     items(saving, key = { it.id }) { t ->
                         TargetCard(t, onClick = if (state.canEdit) ({ actions.editTarget(TargetEditor(t.kind, t)) }) else null)

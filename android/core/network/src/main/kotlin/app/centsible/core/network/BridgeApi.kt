@@ -182,6 +182,11 @@ class BridgeApi(private val client: BridgeClient, private val outbox: Outbox? = 
     suspend fun updateCategoryBudget(budgetId: String, month: String, categoryId: String, patch: CategoryBudgetPatchDto): BudgetMonthDto =
         client.send(HttpMethod.Patch, "/v1/budgets/$budgetId/months/$month/categories/$categoryId", patch)
 
+    suspend fun changeJar(budgetId: String, month: String, command: JarCommandDto, key: String): BudgetMonthDto =
+        client.send(HttpMethod.Post, "/v1/budgets/$budgetId/months/$month/shared-jar", command) {
+            header("Idempotency-Key", key)
+        }
+
     suspend fun moveMoney(budgetId: String, month: String, body: MoneyTransferDto, idempotencyKey: String): BudgetMonthDto =
         client.send(HttpMethod.Post, "/v1/budgets/$budgetId/months/$month/transfers", body) {
             header("Idempotency-Key", idempotencyKey)

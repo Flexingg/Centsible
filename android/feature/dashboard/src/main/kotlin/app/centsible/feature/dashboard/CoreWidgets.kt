@@ -1,5 +1,8 @@
 package app.centsible.feature.dashboard
 
+import app.centsible.core.model.jarCategory
+import app.centsible.core.designsystem.component.SavingsJar
+import app.centsible.core.designsystem.component.jarFill
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -94,9 +97,12 @@ class BudgetSummaryWidget @Inject constructor() : DashboardWidget {
                 style = MaterialTheme.typography.labelLarge,
                 color = if (month.toBudget.isNegative) colors.negative else colors.positive,
             )
-            if (month.toBudget.minor > 0) {
-                androidx.compose.material3.TextButton(onClick = { context.navigate(Destination.Goals) }) {
-                    Text("Fill savings jars")
+            if (month.sharedJar != null) {
+                androidx.compose.material3.TextButton(onClick = { context.navigate(Destination.SharedJar) }) {
+                    val jar = month.jarCategory
+                    SavingsJar(jarFill(jar?.balance ?: app.centsible.core.model.Money.Zero), 38.dp, colors.accent)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (jar == null) "Set up savings jar" else "Savings jar · ${MoneyFormat.format(jar.balance)}")
                 }
             }
             // Envelopes that need attention: overspent first, then nearly empty.

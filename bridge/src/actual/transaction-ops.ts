@@ -86,6 +86,7 @@ export class TransactionOps {
     private readonly host: ActualHost,
     /** Sub-categories (Actual has two levels). */
     private readonly tree?: CategoryTree,
+    private readonly budgets?: import('./budget-ops.js').BudgetOps,
   ) {}
 
   list(budgetId: string, f: TransactionFilter) {
@@ -154,6 +155,7 @@ export class TransactionOps {
       const fields: Record<string, unknown> = {};
       if (change.set) {
         const s = change.set;
+        this.budgets?.jar(budgetId).exclude(s.categoryId);
         if (s.categoryId !== undefined) fields.category = s.categoryId;
         if (s.accountId !== undefined) fields.account = s.accountId;
         if (s.cleared !== undefined) fields.cleared = s.cleared;
@@ -215,6 +217,8 @@ export class TransactionOps {
       const existing = await findTransaction(tx.id);
       if (existing) return { created: false, transaction: existing };
 
+      this.budgets?.jar(budgetId).exclude(tx.categoryId);
+      for (const part of tx.subtransactions ?? []) this.budgets?.jar(budgetId).exclude(part.categoryId);
       await assertAccount(tx.accountId);
       assertSplitsAddUp(tx.subtransactions, tx.amount);
 
@@ -248,6 +252,8 @@ export class TransactionOps {
       const current = await findTransaction(id);
       if (!current) throw ApiError.notFound(`Transaction ${id} not found`);
       if (current.parentId) throw ApiError.validation('Edit a split through its parent transaction');
+      this.budgets?.jar(budgetId).exclude(patch.categoryId);
+      for (const part of patch.subtransactions ?? []) this.budgets?.jar(budgetId).exclude(part.categoryId);
       if (patch.accountId) await assertAccount(patch.accountId);
 
       const fields: Record<string, unknown> = {};

@@ -65,7 +65,7 @@ sealed interface Destination {
     data object Accounts : Destination
     data object Transactions : Destination
     data object Budget : Destination
-    data object Goals : Destination
+    data object SharedJar : Destination
     data object Settings : Destination
     data object Recurring : Destination
     data object Reports : Destination

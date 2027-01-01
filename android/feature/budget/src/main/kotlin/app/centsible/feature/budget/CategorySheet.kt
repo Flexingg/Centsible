@@ -72,6 +72,7 @@ internal fun CategorySheet(
     onAutomations: (() -> Unit)? = null,
     onAnnual: (Money?, Int) -> Unit = { _, _ -> },
     onOffBooks: (Boolean) -> Unit = {},
+    onJar: () -> Unit = {},
 ) {
     var mode by remember { mutableStateOf(SheetMode.Details) }
     ModalBottomSheet(
@@ -89,6 +90,11 @@ internal fun CategorySheet(
         ) {
             when (mode) {
                 SheetMode.Details -> {
+                    if (month.sharedJar?.categoryId != null && state.canMoveMoney && month.expenseGroups.any { g -> g.categories.any { it.id == category.id } }) {
+                        Button(onClick = onJar, enabled = !state.saving, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (category.isOverspent) "Cover from savings jar" else "Add from savings jar")
+                        }
+                    }
                     CategoryDetails(category, state, onAssign, onRollover, onMoveMoney = { mode = SheetMode.Move }, onSeeTransactions = onSeeTransactions, onAutomations = onAutomations, onAnnual = onAnnual, onOffBooks = onOffBooks)
                     if (state.canEditNotes) NoteEditor(category.id, state, onSaveNote)
                 }
@@ -235,7 +241,7 @@ private fun MoveMoneyForm(category: BudgetCategory, month: BudgetMonth, onBack: 
     Spacer(Modifier.height(12.dp))
     StatLabel(if (direction == Direction.In) "From" else "To")
     val choices = listOf<Pair<BudgetPot, String>>(BudgetPot.ToBudget to "To Budget · ${MoneyFormat.format(month.toBudget)}") +
-        month.expenseGroups.flatMap { it.categories }.filter { it.id != category.id && !it.hidden }
+        month.expenseGroups.flatMap { it.categories }.filter { it.id != category.id && it.id != month.sharedJar?.categoryId && !it.hidden }
             .map { BudgetPot.Envelope(it.id) to "${it.name} · ${MoneyFormat.format(it.balance)}" }
     LazyColumn(Modifier.heightIn(max = 240.dp)) {
         items(choices, key = { it.second }) { (pot, label) ->

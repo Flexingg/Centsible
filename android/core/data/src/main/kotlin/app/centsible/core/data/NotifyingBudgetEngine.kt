@@ -37,6 +37,9 @@ class NotifyingBudgetEngine @Inject constructor(
         write { inner.setBudgeted(budget, month, category, amount) }
     override suspend fun setCarryover(budget: app.centsible.core.model.BudgetId, month: app.centsible.core.model.YearMonth, category: app.centsible.core.model.CategoryId, enabled: Boolean) =
         write { inner.setCarryover(budget, month, category, enabled) }
+    override suspend fun changeJar(budget: app.centsible.core.model.BudgetId, month: app.centsible.core.model.YearMonth, command: app.centsible.core.model.JarCommand, key: String): app.centsible.core.model.BudgetMonth =
+        write { inner.changeJar(budget, month, command, key) }
+
     override suspend fun moveMoney(
         budget: app.centsible.core.model.BudgetId,
         month: app.centsible.core.model.YearMonth,

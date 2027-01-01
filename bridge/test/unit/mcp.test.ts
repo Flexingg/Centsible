@@ -48,12 +48,15 @@ it('covers the authenticated OpenAPI contract and persists a change through the 
   const { paths } = parse(readFileSync('../contract/openapi.yaml', 'utf8'));
   const expected = new Map();
   for (const [path, methods] of Object.entries(paths)) {
+    // Shared jar writes always require the explicit phone confirmation.
+    if (path === '/v1/budgets/{budgetId}/months/{month}/shared-jar') continue;
     if (path.startsWith('/v1/auth/') || path.startsWith('/v1/setup')) continue;
     for (const [method, value] of Object.entries(methods as Record<string, { operationId?: string }>)) {
       if (value.operationId) expected.set(method.toUpperCase() + ' ' + path.replace(/\{(\w+)\}/g, ':$1'), value.operationId);
     }
   }
   expect(operations).toEqual(expected);
+  expect(operations.has("POST /v1/budgets/:budgetId/months/:month/shared-jar")).toBe(false);
   const { tools } = await client.listTools();
   expect(tools.map(tool => tool.name).sort()).toEqual([...expected.values()].sort());
   const body = { order: ['cash'], hidden: [] };

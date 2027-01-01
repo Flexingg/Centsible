@@ -1,5 +1,6 @@
 // Explicit allowlist, checked against the OpenAPI operation IDs in mcp.test.ts.
 // Setup and device credentials belong to the client connecting to the bridge.
+// Shared jar writes are reserved for manual confirmation in Centsible.
 export const operations = new Map(Object.entries({
   'GET /v1/health': 'getHealth',
   'GET /v1/capabilities': 'getCapabilities',

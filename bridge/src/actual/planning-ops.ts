@@ -46,7 +46,7 @@ const isRecurrence = (d: unknown): d is Recurrence => !!d && typeof d === 'objec
 
 /** Schedules, rules, payees, tags and category notes. */
 export class PlanningOps {
-  constructor(private readonly host: ActualHost) {}
+  constructor(private readonly host: ActualHost, private readonly budgets?: import('./budget-ops.js').BudgetOps) {}
 
   // ── Schedules ────────────────────────────────────────────────────────────
 
@@ -298,6 +298,7 @@ export class PlanningOps {
   setCategoryNote(budgetId: string, categoryId: string, note: string | null) {
     return this.host.withBudget(budgetId, 'write', async () => {
       await requireCategory(categoryId);
+      this.budgets?.jar(budgetId).exclude(categoryId);
       await api.updateNote(categoryId, note ?? '');
       return { categoryId, note: note || null };
     });

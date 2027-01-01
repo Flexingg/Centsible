@@ -220,6 +220,9 @@ class FakeBudgetEngine(
         return this.month
     }
 
+    override suspend fun changeJar(budget: BudgetId, month: YearMonth, command: app.centsible.core.model.JarCommand, key: String): BudgetMonth =
+        error("Shared jar not configured in fake engine")
+
     override suspend fun moveMoney(budget: BudgetId, month: YearMonth, from: BudgetPot, to: BudgetPot, amount: Money, idempotencyKey: String): BudgetMonth {
         check()
         moves += Triple(from, to, amount)

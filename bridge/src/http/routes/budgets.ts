@@ -108,6 +108,29 @@ export const budgetRoutes =
       },
     );
 
+    app.post<{ Params: MonthParams; Body: import('../../actual/shared-jar.js').JarCommand }>(
+      '/v1/budgets/:budgetId/months/:month/shared-jar',
+      { schema: {
+        params: { type: 'object', properties: { budgetId: { type: 'string' }, month: MONTH } },
+        body: { type: 'object', required: ['action'], additionalProperties: false, properties: {
+          action: { type: 'string', enum: ['create', 'deposit', 'withdraw'] },
+          groupId: { type: 'string' }, categoryId: { type: 'string' }, jarId: { type: 'string' },
+          expectedBalance: MONEY, expectedOther: MONEY, amount: { type: 'integer', minimum: 1 },
+          note: { type: 'string', maxLength: 120 },
+        } },
+      } },
+      async req => {
+        const { budgetId, month } = req.params;
+        requireBudget(deps, req, budgetId, 'member');
+        return idempotent(req, `jar:${budgetId}:${month}:${JSON.stringify(req.body)}`, async () => {
+          const result = await ops.changeJar(budgetId, month, req.body);
+          audit(req, budgetId, 'jar.' + req.body.action, result.sharedJar.categoryId ?? undefined,
+            { month, amount: req.body.amount, category: req.body.categoryId });
+          return result;
+        });
+      },
+    );
+
     app.post<{ Params: MonthParams; Body: { from: string; to: string; amount: number } }>(
       '/v1/budgets/:budgetId/months/:month/transfers',
       {

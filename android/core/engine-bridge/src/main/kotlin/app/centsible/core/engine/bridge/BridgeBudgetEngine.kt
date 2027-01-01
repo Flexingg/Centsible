@@ -109,6 +109,12 @@ class BridgeBudgetEngine @Inject constructor(private val api: BridgeApi) : Budge
     override suspend fun setCarryover(budget: BudgetId, month: YearMonth, category: CategoryId, enabled: Boolean): BudgetMonth =
         api.updateCategoryBudget(budget.raw, month.raw, category.raw, CategoryBudgetPatchDto(carryover = enabled)).toModel()
 
+    override suspend fun changeJar(budget: BudgetId, month: YearMonth, command: app.centsible.core.model.JarCommand, key: String): BudgetMonth =
+        api.changeJar(budget.raw, month.raw, app.centsible.core.network.JarCommandDto(
+            command.action.name.lowercase(), command.jarId?.raw, command.groupId?.raw, command.categoryId?.raw,
+            command.expectedBalance?.minor, command.expectedOther?.minor, command.amount?.minor, command.note,
+        ), key).toModel()
+
     override suspend fun moveMoney(budget: BudgetId, month: YearMonth, from: BudgetPot, to: BudgetPot, amount: Money, idempotencyKey: String) =
         api.moveMoney(budget.raw, month.raw, MoneyTransferDto(from.wire(), to.wire(), amount.minor), idempotencyKey).toModel()
 

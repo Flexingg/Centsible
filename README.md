@@ -46,13 +46,17 @@ Actual's server and the bridge run together as one Home Assistant app, updated f
 
 The setup code works once, until the first owner exists; knowing the bridge's address isn't enough to claim it. Prefer the command line? `docker compose exec bridge node dist/admin/cli.js add-member --name "Jo" --role owner --pair` still prints an owner invite QR code.
 
-## Savings jars
+## Shared savings jar
 
-Open **More → Goals** and tap a category savings goal. To start one, tap **+** and choose a category. Each jar shows the category’s actual balance. Account targets and monthly spending limits keep their own views. **Compact view** restores progress rings.
+Update the bridge and Android app together. In **Budget → Savings jar → Set up**, choose an expense group and confirm. Centsible creates one empty **Savings Jar** category for this budget. Everyone using the budget sees the same balance and the latest 30 jar entries, including their optional notes. Existing goal balances stay where they are. With a shared jar, **More → Goals** shows compact progress rings and goal editing.
 
-On payday, choose **Fill savings jars** under **Budget this month** on the dashboard. Pick a source, choose an amount, then tap **Set aside** to move it between budget envelopes for this month. **Max** is capped at the remaining goal and the source balance. Check what you still need in a spending category before sweeping its balance. No bank transfer occurs. **Undo** reverses the latest confirmed contribution while the jar is open. After leaving, use Budget’s move action to reallocate money.
+- **Save money** moves the exact amount you choose from **To Budget**. For example, enter 6.25 and “Skipped Starbucks” when you pass on a coffee. Nothing happens until you review the balances and tap **Confirm deposit**.
+- **Use money** moves funds into any visible expense category, even before you spend. Tap **Use jar** on the overspending banner or **Cover from savings jar** inside a category to start with the shortfall. Choose a smaller amount for partial coverage. Confirm each withdrawal separately.
+- The jar is voluntary. Regular budgeting and coverage remain available. Centsible excludes the reserve from Autopilot, automatic coverage, and ordinary category transfers. The balance rolls over in Actual. Changes made outside Centsible, including edits and rules in Actual, are outside these safeguards.
 
-Under **Savings challenges**, choose a numbered envelope, a weekly step, or a daily or weekly custom amount. Yesterday’s recorded non-transfer outflows determine the spare-change suggestion or a no-spend option. Review incomplete bank imports before claiming a no-spend day. Challenges always require confirmation. Challenge stamps, jar colors, and sound preferences stay on this device. The amounts in the budget sync through Actual.
+Jar transfers are budget allocations. A withdrawal into a Roth IRA category does not make a brokerage contribution. Use the bank or brokerage for the actual transfer. The selected budget month is shown above the jar. The dashboard opens the current month.
+
+Without shared jar setup, **More → Goals** still offers individual savings jars and local challenges.
 
 ## MCP for Gemini
 

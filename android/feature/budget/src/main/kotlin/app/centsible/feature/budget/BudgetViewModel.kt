@@ -17,6 +17,7 @@ import app.centsible.core.model.BudgetPot
 import app.centsible.core.model.Capabilities
 import app.centsible.core.model.CategoryId
 import app.centsible.core.model.Feature
+import app.centsible.core.model.JarCommand
 import app.centsible.core.model.Money
 import app.centsible.core.model.YearMonth
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,6 +39,8 @@ data class BudgetUiState(
     val canManageCategories: Boolean = false,
     val selectedCategory: CategoryId? = null,
     val saving: Boolean = false,
+    val jarError: String? = null,
+    val jarReceipt: JarCommand? = null,
     val message: String? = null,
     val canApplyGoals: Boolean = false,
     val canHold: Boolean = false,
@@ -101,6 +104,33 @@ class BudgetViewModel @Inject constructor(
             changes.changes.collect { load(refreshing = true) }
         }
     }
+
+    fun changeJar(command: JarCommand) {
+        val ui = state.value
+        val current = ui.data.valueOrNull ?: return
+        if (!ui.canEdit || !ui.canMoveMoney || ui.saving || current.month != ui.month || current.sharedJar == null) return
+        val id = budget
+        state.update { it.copy(saving = true, jarError = null) }
+        viewModelScope.launch {
+            try {
+                val session = sessions.current()
+                check(session?.selectedBudget == id && session.member.role.canWrite)
+                val updated = engine.changeJar(id, current.month, command, java.util.UUID.randomUUID().toString())
+                state.update { s ->
+                    if (s.month != current.month) s.copy(saving = false)
+                    else s.copy(data = Loadable.Ready(updated), saving = false, jarError = null, jarReceipt = command)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                state.update { it.copy(jarError = e.userMessage() + " Check the balances before retrying.") }
+                load(refreshing = true)
+                state.update { it.copy(saving = false) }
+            }
+        }
+    }
+
+    fun clearJarMessage() = state.update { it.copy(jarError = null, jarReceipt = null) }
 
     fun previousMonth() = changeMonth(-1)
     fun nextMonth() = changeMonth(+1)
@@ -228,7 +258,7 @@ class BudgetViewModel @Inject constructor(
     }
 
     private fun changeMonth(delta: Int) {
-        state.update { it.copy(month = it.month.plus(delta), data = Loadable.Loading, selectedCategory = null) }
+        state.update { it.copy(jarError = null, jarReceipt = null, month = it.month.plus(delta), data = Loadable.Loading, selectedCategory = null) }
         viewModelScope.launch { load() }
     }
 

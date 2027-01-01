@@ -42,7 +42,7 @@ class DashboardScreenshotTest {
         budget = SampleHousehold.budget.id,
         member = Member(MemberId("m"), "Jo", Role.Owner, false, emptyList()),
         capabilities = FakeBudgetEngine().capabilities,
-        month = SampleHousehold.budgetMonth,
+        month = SampleHousehold.budgetMonth.copy(sharedJar = app.centsible.core.model.SharedJar(null)),
         accounts = SampleHousehold.accounts,
         recentTransactions = SampleHousehold.transactions,
         categoryNames = SampleHousehold.budgetMonth.groups.flatMap { it.categories }.associate { it.id.raw to it.name },

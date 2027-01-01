@@ -48,6 +48,7 @@ data class GoalsUiState(
     val jar: JarState? = null,
     val budget: BudgetId? = null,
     val compact: Boolean = false,
+    val shared: app.centsible.core.model.SharedJar? = null,
 ) {
     val available get() = (goals as? Loadable.Ready)?.value.orEmpty().map { it.categoryId }.toSet().let { taken -> categories.filter { it.id !in taken } }
 }
@@ -191,17 +192,18 @@ class GoalsViewModel @Inject constructor(
             val budget = selectedBudget()
             val goals = plan.goals(budget, jarMonth())
             val groups = engine.categoryGroups(budget)
+            val shared = runCatching { engine.budgetMonth(budget, jarMonth()).sharedJar }.getOrNull()
             val categories = groups.filter { !it.isIncome }.flatMap { g ->
-                g.categories.filter { !it.hidden }.map { GoalCategory(it.id, it.name, g.name) }
+                g.categories.filter { !it.hidden && it.id != shared?.categoryId }.map { GoalCategory(it.id, it.name, g.name) }
             }
             // An older bridge has no such goals: show the rest anyway.
             val targets = runCatching { plan.targets(budget) }.getOrDefault(emptyList())
             val accounts = engine.accounts(budget).filter { !it.closed }.map { it.id to it.name }
-            Loaded(budget, goals, categories, targets, accounts, groups.flatMap { it.categories }.associate { it.id.raw to it.name })
+            Loaded(budget, shared, goals, categories, targets, accounts, groups.flatMap { it.categories }.associate { it.id.raw to it.name })
         }
             .onSuccess { l ->
                 state.update {
-                    it.copy(budget = l.budget, goals = Loadable.Ready(l.goals), categories = l.categories, targets = l.targets, accounts = l.accounts, categoryNames = l.names)
+                    it.copy(budget = l.budget, shared = l.shared, goals = Loadable.Ready(l.goals), categories = l.categories, targets = l.targets, accounts = l.accounts, categoryNames = l.names)
                 }
             }
             .onFailure { e -> state.update { it.copy(goals = if (it.goals is Loadable.Ready) it.goals else Loadable.Failed(e.userMessage()), message = e.userMessage()) } }
@@ -220,6 +222,7 @@ class GoalsViewModel @Inject constructor(
 
 private data class Loaded(
     val budget: BudgetId,
+    val shared: app.centsible.core.model.SharedJar?,
     val goals: List<Goal>,
     val categories: List<GoalCategory>,
     val targets: List<app.centsible.core.model.Target>,

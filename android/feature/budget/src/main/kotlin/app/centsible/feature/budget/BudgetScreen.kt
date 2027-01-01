@@ -68,10 +68,16 @@ fun BudgetRoute(
     onManageCategories: () -> Unit,
     onOpenTransactions: (app.centsible.core.extensions.Destination.TransactionsFor) -> Unit = {},
     onOpenAutomations: (app.centsible.core.model.CategoryId?, app.centsible.core.model.YearMonth) -> Unit = { _, _ -> },
+    jarOnly: Boolean = false,
+    onJarBack: () -> Unit = {},
     viewModel: BudgetViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     BudgetScreen(
+        jarOnly = jarOnly,
+        onJarBack = onJarBack,
+        onJarChange = viewModel::changeJar,
+        clearJar = viewModel::clearJarMessage,
         onManageCategories = onManageCategories,
         state = state,
         onPreviousMonth = viewModel::previousMonth,
@@ -116,7 +122,29 @@ fun BudgetScreen(
     onSaveNote: (CategoryId, String) -> Unit = { _, _ -> },
     onHold: (Money?) -> Unit = {},
     plan: BudgetPlanActions = BudgetPlanActions(),
+    jarOnly: Boolean = false,
+    onJarBack: () -> Unit = {},
+    onJarChange: (app.centsible.core.model.JarCommand) -> Unit = {},
+    clearJar: () -> Unit = {},
 ) {
+    val dataMonth = state.data.valueOrNull
+    var jarOpen by remember(state.month) { mutableStateOf(jarOnly) }
+    var destination by remember(state.month) { mutableStateOf<CategoryId?>(null) }
+    fun showJar(target: CategoryId? = null) {
+        clearJar()
+        destination = target
+        onOpenCategory(null)
+        jarOpen = true
+    }
+    if (jarOpen && dataMonth != null) {
+        SharedJarSheet(dataMonth, state, destination, onJarChange, onClose = {
+            if (!state.saving) {
+                clearJar()
+                jarOpen = false
+                if (jarOnly) onJarBack()
+            }
+        })
+    }
     var goalsMenu by remember { mutableStateOf(false) }
     var holding by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
@@ -200,8 +228,19 @@ fun BudgetScreen(
                 modifier = Modifier.padding(padding),
             )
             is Loadable.Ready -> BudgetContent(
-                data.value, state, onOpenCategory, onManageCategories,
+                data.value, state, { id ->
+                    if (id == data.value.sharedJar?.categoryId) showJar() else onOpenCategory(id)
+                }, onManageCategories,
+                onJar = { showJar() },
                 onHold = { holding = true }, onRelease = { onHold(null) }, onCover = { plan.openCover(true) },
+                onJarCover = {
+                    if (data.value.sharedJar?.categoryId != null) {
+                        val first = data.value.expenseGroups.filterNot { it.hidden }.flatMap { it.categories }
+                            .filter { !it.hidden && it.isOverspent && it.id != data.value.sharedJar?.categoryId }
+                            .minByOrNull { it.balance }
+                        showJar(first?.id)
+                    } else plan.openCover(true)
+                },
                 modifier = Modifier.padding(padding),
             )
         }
@@ -216,6 +255,7 @@ fun BudgetScreen(
     if (month != null && selected != null) {
         CategorySheet(
             category = selected,
+            onJar = { showJar(selected.id) },
             month = month,
             state = state,
             onDismiss = { onOpenCategory(null) },
@@ -243,6 +283,8 @@ private fun BudgetContent(
     onHold: () -> Unit,
     onRelease: () -> Unit,
     onCover: () -> Unit,
+    onJar: () -> Unit,
+    onJarCover: () -> Unit,
     modifier: Modifier,
 ) {
     val haptics = app.centsible.core.designsystem.motion.rememberHaptics()
@@ -256,9 +298,13 @@ private fun BudgetContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "summary") { SummaryCard(month, state.canHold && !state.saving, onHold, onRelease) }
+        val raw = state.data.valueOrNull
+        if (raw?.sharedJar != null && raw.budgetType == app.centsible.core.model.BudgetType.Envelope) {
+            item(key = "shared-jar") { JarCard(raw, onJar) }
+        }
         val overspent = month.expenseGroups.filter { !it.hidden }.flatMap { it.categories }.filter { !it.hidden && it.balance.isNegative }
         if (overspent.isNotEmpty() && state.canMoveMoney) {
-            item(key = "overspent") { OverspentBanner(overspent.size, Money(overspent.sumOf { it.balance.minor }), enabled = !state.saving, onCover = onCover) }
+            item(key = "overspent") { OverspentBanner(overspent.size, Money(overspent.sumOf { it.balance.minor }), enabled = !state.saving, onCover = onCover, jar = onJarCover.takeIf { raw?.sharedJar?.categoryId != null }) }
         }
         items(month.expenseGroups.filter { !it.hidden }, key = { it.id.raw }) { group ->
             GroupCard(
@@ -352,7 +398,7 @@ private fun SummaryCard(month: BudgetMonth, canHold: Boolean = false, onHold: ()
 
 /** Monarch-style nudge: one tap to cover every overspent category. */
 @Composable
-private fun OverspentBanner(count: Int, total: Money, enabled: Boolean, onCover: () -> Unit) {
+private fun OverspentBanner(count: Int, total: Money, enabled: Boolean, onCover: () -> Unit, jar: (() -> Unit)? = null) {
     val colors = CentsibleTheme.colors
     CentsibleCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -360,6 +406,7 @@ private fun OverspentBanner(count: Int, total: Money, enabled: Boolean, onCover:
                 Text(if (count == 1) "1 category is overspent" else "$count categories are overspent", style = MaterialTheme.typography.bodyLarge, color = colors.negative)
                 Text("${MoneyFormat.format(total.abs())} over in total", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
             }
+            if (jar != null) androidx.compose.material3.TextButton(onClick = jar, enabled = enabled) { Text("Use jar") }
             androidx.compose.material3.TextButton(onClick = onCover, enabled = enabled) { Text("Cover") }
         }
     }

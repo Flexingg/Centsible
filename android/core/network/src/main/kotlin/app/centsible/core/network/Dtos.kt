@@ -118,6 +118,7 @@ import kotlinx.serialization.Serializable
     val totalSpent: Long,
     val totalBalance: Long,
     val groups: List<BudgetGroupDto>,
+    val sharedJar: SharedJarDto? = null,
 )
 
 @Serializable data class BudgetGroupDto(
@@ -145,6 +146,13 @@ import kotlinx.serialization.Serializable
 )
 
 @Serializable data class CategoryBudgetPatchDto(val budgeted: Long? = null, val carryover: Boolean? = null)
+@Serializable data class SharedJarDto(val categoryId: String? = null, val entries: List<JarEntryDto> = emptyList())
+@Serializable data class JarEntryDto(val date: String, val amount: Long, val destination: String, val note: String)
+@Serializable data class JarCommandDto(
+    val action: String, val jarId: String?, val groupId: String?, val categoryId: String?,
+    val expectedBalance: Long?, val expectedOther: Long?, val amount: Long?, val note: String?,
+)
+
 @Serializable data class MoneyTransferDto(val from: String, val to: String, val amount: Long)
 @Serializable data class HoldDto(val amount: Long)
 

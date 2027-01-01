@@ -1660,6 +1660,43 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
         '423': { $ref: '#/components/responses/Problem' }
 
+  /v1/budgets/{budgetId}/months/{month}/shared-jar:
+    post:
+      tags: [budgets]
+      operationId: changeSharedJar
+      description: Manually create, fund or draw from the household savings jar.
+      parameters:
+        - $ref: '#/components/parameters/BudgetId'
+        - $ref: '#/components/parameters/MonthParam'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [create, deposit, withdraw] }
+                groupId: { type: string }
+                jarId: { type: string }
+                categoryId: { type: string }
+                amount: { type: integer, minimum: 1 }
+                expectedBalance: { type: integer }
+                expectedOther: { type: integer }
+                note: { type: string, maxLength: 120 }
+      responses:
+        '200':
+          description: The updated month
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BudgetMonth' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '501': { $ref: '#/components/responses/Problem' }
+        '423': { $ref: '#/components/responses/Problem' }
+
   /v1/budgets/{budgetId}/months/{month}/transfers:
     post:
       tags: [budgets]
@@ -4651,6 +4688,21 @@ components:
         totalIncome: { $ref: '#/components/schemas/Money' }
         totalSpent: { $ref: '#/components/schemas/Money' }
         totalBalance: { $ref: '#/components/schemas/Money' }
+        sharedJar:
+          type: object
+          required: [categoryId, entries]
+          properties:
+            categoryId: { type: [string, 'null'] }
+            entries:
+              type: array
+              items:
+                type: object
+                required: [date, amount, destination, note]
+                properties:
+                  date: { type: string }
+                  amount: { type: integer }
+                  destination: { type: string }
+                  note: { type: string }
         groups:
           type: array
           items: { $ref: '#/components/schemas/BudgetGroup' }

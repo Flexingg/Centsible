@@ -73,6 +73,8 @@ interface BudgetEngine {
     suspend fun budgetMonth(budget: BudgetId, month: YearMonth): BudgetMonth
     suspend fun setBudgeted(budget: BudgetId, month: YearMonth, category: CategoryId, amount: Money): BudgetMonth
     suspend fun setCarryover(budget: BudgetId, month: YearMonth, category: CategoryId, enabled: Boolean): BudgetMonth
+    suspend fun changeJar(budget: BudgetId, month: YearMonth, command: app.centsible.core.model.JarCommand, key: String): BudgetMonth
+
     suspend fun moveMoney(budget: BudgetId, month: YearMonth, from: BudgetPot, to: BudgetPot, amount: Money, idempotencyKey: String): BudgetMonth
     suspend fun holdForNextMonth(budget: BudgetId, month: YearMonth, amount: Money?): BudgetMonth
 }

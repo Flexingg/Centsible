@@ -141,7 +141,8 @@ export class PlanOps {
     const [current, ...history] = (await Promise.all([month, ...past].map((m) => api.getBudgetMonth(m)))) as Raw[];
     // Off the books: set aside on purpose, not something to budget for.
     const hidden = new Set(this.offBooks?.ids(budgetId) ?? []);
-    const cats = expenseCategories(current!).filter((c) => !hidden.has(c.id));
+    const jar = this.budgets.jar(budgetId).state;
+    const cats = expenseCategories(current!).filter((c) => !hidden.has(c.id) && c.id !== jar.categoryId);
     const historyCats = history.map(expenseCategories);
     const toBudget = num(current!.toBudget);
 
@@ -226,6 +227,7 @@ export class PlanOps {
   /** Writes the goal as a line in the category's notes (where Actual keeps templates); other lines stay. */
   setGoal(budgetId: string, categoryId: string, goal: GoalInput | null) {
     return this.host.withBudget(budgetId, 'write', async (lib) => {
+      this.budgets.jar(budgetId).exclude(categoryId);
       const cat = (await api.getCategories()).find((c) => c.id === categoryId);
       if (!cat) throw ApiError.notFound(`Category ${categoryId} not found`);
       if (cat.is_income) throw ApiError.validation('Income categories can’t have savings goals.');

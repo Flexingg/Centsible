@@ -226,3 +226,59 @@ describe('forecast', () => {
     expect((await call('GET', '/forecast?accountIds=nope', '/forecast', viewer)).status).toBe(400);
   });
 });
+
+describe('shared savings jar', () => {
+  it('requires manual, balance-checked contributions and withdrawals while leaving ordinary budgeting available', async () => {
+    const month = () => call('GET', `/months/${M}`, '/months/{month}', viewer).then(r => r.body);
+    const before = await month();
+    const group = before.groups.find((g: any) => !g.hidden && !g.isIncome);
+    const change = (payload: object, key = randomUUID(), token = owner) => app.inject({
+      method: 'POST', url: `/v1/budgets/${b}/months/${M}/shared-jar`,
+      headers: { authorization: `Bearer ${token}`, 'idempotency-key': key }, payload,
+    });
+    const create = { action: 'create', groupId: group.id };
+    expect((await change(create, randomUUID(), viewer)).statusCode).toBe(403);
+    const created = await change(create);
+    expect(created.statusCode).toBe(200);
+    const jarId = created.json().sharedJar.categoryId;
+    expect(jarId).toBeTruthy();
+    expectContract('POST', '/v1/budgets/{budgetId}/months/{month}/shared-jar', created);
+    const direct = await call('PATCH', `/months/${M}/categories/${jarId}`, '/months/{month}/categories/{categoryId}', owner, { budgeted: 123 });
+    expect(direct.status).toBe(400);
+    const transfer = await app.inject({
+      method: 'POST', url: `/v1/budgets/${b}/months/${M}/transfers`,
+      headers: { authorization: `Bearer ${owner}`, 'idempotency-key': randomUUID() },
+      payload: { from: 'to-budget', to: jarId, amount: 123 },
+    });
+    expect(transfer.statusCode).toBe(400);
+    expect((await change(create)).statusCode).toBe(400);
+    const find = (m: any, id: string) => m.groups.flatMap((g: any) => g.categories).find((c: any) => c.id === id);
+    const deposit = { action: 'deposit', jarId, expectedBalance: 0, expectedOther: before.toBudget, amount: 625, note: 'Skipped coffee' };
+    expect((await change({ ...deposit, amount: before.toBudget + 1 })).statusCode).toBe(400);
+    const key = randomUUID();
+    const paid = await change(deposit, key);
+    expect(paid.statusCode, paid.body).toBe(200);
+    expect((await change(deposit, key)).statusCode).toBe(200);
+    expect((await change(deposit)).statusCode).toBe(400);
+    const current = await month();
+    const auto = (await call('GET', `/months/${M}/autopilot`, '/months/{month}/autopilot', viewer)).body;
+    expect(auto.suggestions.some((c: any) => c.categoryId === jarId)).toBe(false);
+    expect(auto.cover.moves.some((m: any) => m.from === jarId || m.to === jarId)).toBe(false);
+    expect(current.toBudget).toBe(before.toBudget - 625);
+    expect(find(current, jarId).balance).toBe(625);
+    expect(current.sharedJar.entries[0].note).toBe('Skipped coffee');
+    const categoryId = actual.categories.General!;
+    const expectedOther = find(current, categoryId).balance;
+    const patch = () => call('PATCH', `/months/${M}/categories/${categoryId}`, '/months/{month}/categories/{categoryId}', owner, { budgeted: 60000 });
+    const draw = { action: 'withdraw', jarId, categoryId, expectedOther, expectedBalance: 625, amount: 300 };
+    expect((await change({ ...draw, amount: 626 })).statusCode).toBe(400);
+    expect((await change({ ...draw, categoryId: jarId })).statusCode).toBe(400);
+    const result = await change(draw);
+    expect(result.statusCode, result.body).toBe(200);
+    expect(find(result.json(), categoryId).balance).toBe(expectedOther + 300);
+    expect(find(result.json(), jarId).balance).toBe(325);
+    expect(result.json().toBudget).toBe(current.toBudget);
+    expect(result.json().sharedJar.entries.map((e: any) => e.amount)).toEqual([-300, 625]);
+    expect((await patch()).status).toBe(200);
+  });
+});

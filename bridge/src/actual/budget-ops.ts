@@ -1,3 +1,5 @@
+import type { HouseholdStore } from '../auth/store.js';
+import { sharedJar, type JarCommand } from './shared-jar.js';
 import * as api from '@actual-app/api';
 import { ApiError } from '../errors.js';
 import {
@@ -17,7 +19,51 @@ import type { CategoryTree, TreeCategory } from './category-tree.js';
  * queries, tier 3 = internal handlers via host.internal() (capability-gated).
  */
 export class BudgetOps {
-  constructor(private readonly host: ActualHost) {}
+  constructor(private readonly host: ActualHost, private readonly store: HouseholdStore) {}
+
+  jar(budgetId: string) {
+    return sharedJar(this.store, budgetId);
+  }
+
+  changeJar(budgetId: string, month: string, cmd: JarCommand) {
+    return this.host.withBudget(budgetId, 'write', async (lib) => {
+      const jar = this.jar(budgetId);
+      const current = await this.readMonth(month, budgetId);
+      if (current.budgetType !== 'envelope') throw ApiError.validation('The jar requires an envelope budget.');
+      const groups = current.groups.filter(g => !g.hidden && !g.isIncome);
+      const visible = groups.flatMap(g => g.categories.filter(c => !c.hidden));
+      const id = jar.state.categoryId;
+      if (cmd.action === 'create') {
+        if (id) throw ApiError.validation('A jar already exists. Refresh your budget.');
+        const group = groups.find(g => g.id === cmd.groupId);
+        if (!group) throw ApiError.validation('Choose an expense group.');
+        const created = await api.createCategory({ name: 'Savings Jar', group_id: group.id, is_income: false, hidden: false });
+        jar.create(created);
+      } else {
+        if (!id || id !== cmd.jarId) throw ApiError.validation('Refresh your savings jar.');
+        const envelope = visible.find(c => c.id === id);
+        const deposit = cmd.action === 'deposit';
+        const target = visible.find(c => c.id === cmd.categoryId && c.id !== id);
+        if (!envelope || (!deposit && !target)) throw ApiError.validation('Choose a visible spending category.');
+        const other = deposit ? current.toBudget : target!.balance;
+        if (envelope.balance !== cmd.expectedBalance || other !== cmd.expectedOther) {
+          throw ApiError.validation('Balances changed. Review the updated amounts before confirming.');
+        }
+        const amount = cmd.amount;
+        if (!amount || !Number.isSafeInteger(amount) || amount < 1 || amount > (deposit ? current.toBudget : envelope.balance)) {
+          throw ApiError.validation('There is not enough available for that amount.');
+        }
+        const prefs = (await api.getPreferences()) as Record<string, unknown>;
+        await this.host.internal('budget.moveMoney', lib, 'budget/transfer-category', {
+          month, amount, from: deposit ? 'to-budget' : id, to: deposit ? id : target!.id,
+          currencyCode: typeof prefs.defaultCurrencyCode === 'string' ? prefs.defaultCurrencyCode : '',
+        });
+        jar.record({ date: new Date().toISOString(), amount: deposit ? amount : -amount,
+          destination: deposit ? 'To Budget' : target!.name, note: cmd.note?.trim() ?? '' });
+      }
+      return this.readMonth(month, budgetId);
+    });
+  }
 
   /** Bank links Actual doesn't know about (Plaid), shown as each account's sync source. */
   syncOverlay?: (budgetId: string) => Map<string, { syncSource: string | null; lastSync: string | null; bankSyncStatus: string | null }>;
@@ -45,7 +91,12 @@ export class BudgetOps {
   categoryGroups(budgetId: string) {
     return this.host.withBudget(budgetId, 'read', async () => {
       const parents = await this.parents(budgetId);
-      return (await api.getCategoryGroups()).map((g) => toCategoryGroup(g as Record<string, unknown>, parents));
+      // Only the dedicated jar screen can spend this reserve. Keep it out of transaction pickers.
+      const reserved = this.jar(budgetId).state.categoryId;
+      return (await api.getCategoryGroups()).map((g) => {
+        const group = toCategoryGroup(g as Record<string, unknown>, parents);
+        return { ...group, categories: group.categories.filter(c => c.id !== reserved) };
+      });
     });
   }
 
@@ -67,6 +118,8 @@ export class BudgetOps {
 
   updateCategoryBudget(budgetId: string, month: string, categoryId: string, patch: { budgeted?: number; carryover?: boolean }) {
     return this.host.withBudget(budgetId, 'write', async () => {
+      const jar = this.jar(budgetId);
+      jar.exclude(categoryId);
       await this.assertExpenseCategory(categoryId);
       if (patch.budgeted !== undefined) await api.setBudgetAmount(month, categoryId, patch.budgeted);
       if (patch.carryover !== undefined) await api.setBudgetCarryover(month, categoryId, patch.carryover);
@@ -76,6 +129,9 @@ export class BudgetOps {
 
   moveMoney(budgetId: string, month: string, t: { from: string; to: string; amount: number }) {
     return this.host.withBudget(budgetId, 'write', async (lib) => {
+      const jar = this.jar(budgetId);
+      jar.exclude(t.from);
+      jar.exclude(t.to);
       if (t.from === t.to) throw ApiError.validation('from and to must differ');
       for (const id of [t.from, t.to]) if (id !== 'to-budget') await this.assertExpenseCategory(id);
       const prefs = (await api.getPreferences()) as Record<string, unknown>;
@@ -132,7 +188,8 @@ export class BudgetOps {
       api.getPreferences(),
       this.parents(budgetId),
     ]);
-    return toBudgetMonth(raw as Record<string, unknown>, budgetTypeFromPrefs(prefs as Record<string, unknown>), parents);
+    return { ...toBudgetMonth(raw as Record<string, unknown>, budgetTypeFromPrefs(prefs as Record<string, unknown>), parents),
+      sharedJar: this.jar(budgetId).state };
   }
 
   private async assertExpenseCategory(categoryId: string) {

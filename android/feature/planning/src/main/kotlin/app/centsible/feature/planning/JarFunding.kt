@@ -37,7 +37,7 @@ internal fun BudgetMonth.jarSources(goal: Goal): List<JarSource> {
     }
     if (visible.none { it.first.id == goal.categoryId }) return emptyList()
     return listOf(JarSource(null, "To Budget", toBudget)) + visible.mapNotNull { (c, group) ->
-        if (c.id == goal.categoryId || c.balance <= Money.Zero) null
+        if (c.id == sharedJar?.categoryId || c.id == goal.categoryId || c.balance <= Money.Zero) null
         else JarSource(c.id, "$group · ${c.name}", c.balance)
     }
 }
