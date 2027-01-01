@@ -35,9 +35,9 @@ class TransfersScreenshotTest {
 
     @Test fun transfers_matches() {
         val pairs = listOf(
-            pair(1, 123456, "CARD AUTOPAY", "PAYMENT THANK YOU", "2026-09-24", "2026-09-26", 2, true),
-            pair(2, 50000, "Online transfer", "Payment received", "2026-09-12", "2026-09-12", 0, true),
-            pair(3, 1350, "Transfer", "Credit", "2026-09-03", "2026-09-05", 2, false),
+            pair(1, 123456, "CARD AUTOPAY", "PAYMENT THANK YOU", "2024-09-24", "2024-09-26", 2, true),
+            pair(2, 50000, "Online transfer", "Payment received", "2024-09-12", "2024-09-12", 0, true),
+            pair(3, 1350, "Transfer", "Credit", "2024-09-03", "2024-09-05", 2, false),
         )
         val names = SampleHousehold.accounts.associate { it.id.raw to it.name }
         compose.setContent {

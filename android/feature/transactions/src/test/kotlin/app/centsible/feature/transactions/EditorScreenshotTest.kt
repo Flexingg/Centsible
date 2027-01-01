@@ -57,7 +57,7 @@ class EditorScreenshotTest {
                 amount = "158.70",
                 payee = "Costco",
                 accountId = AccountId("acc-visa"),
-                date = LocalDate.of(2026, 9, 12),
+                date = LocalDate.of(2024, 9, 12),
                 splits = listOf(
                     SplitRow(1, amount = "120.00", categoryId = CategoryId("c-groceries")),
                     SplitRow(2, amount = "25.00", categoryId = CategoryId("c-kids")),
